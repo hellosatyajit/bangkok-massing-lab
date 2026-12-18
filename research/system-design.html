@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bangkok development feasibility — System design</title>
+  <style>
+    :root{font-family:var(--font-sans,Inter,ui-sans-serif,system-ui,sans-serif);color:var(--foreground,#202b36);font-size:15px;line-height:1.65;--doc-accent:var(--primary,#156b68);--doc-muted:var(--muted-foreground,#637180);--doc-border:var(--border,#dce2e6);--doc-card:var(--card,#f4f6f7);--doc-radius:var(--radius,12px)}
+    *{box-sizing:border-box}html,body{margin:0}body{font-family:inherit}main{max-width:1060px;margin:0 auto}button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}a{color:var(--doc-accent);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ring,#389b97);outline-offset:4px}
+    h1,h2,h3,h4{line-height:1.2;letter-spacing:-.025em;color:var(--foreground,#202b36)}h1{font-size:clamp(28px,5vw,42px);font-weight:650;margin:10px 0 16px}h2{font-size:28px;margin:6px 0 16px}h3{font-size:19px;margin:30px 0 12px}h4{font-size:15px;margin:0 0 7px}p{margin:10px 0 16px}strong{font-weight:650}.eyebrow{color:var(--doc-accent);font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:750}.muted,.caption{color:var(--doc-muted)}.lead{font-size:18px;max-width:850px}.caption{font-size:12px;line-height:1.5}.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:var(--doc-muted);margin:16px 0 22px}
+    .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:24px}.toolbar button{border:1px solid var(--doc-border);color:inherit;background:transparent;border-radius:8px;padding:6px 11px;font-size:12px;cursor:pointer}.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;border-bottom:1px solid var(--doc-border);padding-bottom:12px;margin:28px 0}.tabs button{cursor:pointer;text-align:left;color:var(--doc-muted);background:transparent;border:1px solid transparent;border-radius:8px;padding:10px;font-size:13px;line-height:1.4}.tabs button span{display:block;font-size:10px;letter-spacing:.08em;margin-bottom:3px}.tabs button[aria-selected=true]{background:var(--secondary,#e9f0f0);border-color:var(--doc-border);color:var(--doc-accent);font-weight:650}.panel{padding-bottom:24px}.panel[hidden]{display:none}.section-intro{border-left:3px solid var(--doc-accent);padding-left:16px;font-size:17px;margin-bottom:24px}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.card,.callout{background:var(--doc-card);padding:16px;border-radius:var(--doc-radius)}.card p:last-child,.callout p:last-child{margin-bottom:0}.card .number{color:var(--doc-accent);font-size:11px;letter-spacing:.08em;margin-bottom:8px}.callout{margin:18px 0;border-left:3px solid var(--doc-accent)}.callout.warn{border-left-color:var(--warning,#a9721c)}.chip{display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;background:var(--secondary,#e9eef1);font-size:11px;line-height:1.5;font-weight:600;margin:2px 4px 2px 0}.chip.good{color:var(--success,#227b55)}.chip.warn{color:var(--warning,#a9721c)}.chip.bad{color:var(--destructive,#b74a4a)}
+    ul,ol{padding-left:22px;margin:12px 0 20px}li{margin:8px 0}li::marker{color:var(--doc-accent)}.table-wrap{overflow:auto;margin:15px 0 20px;border:1px solid var(--doc-border);border-radius:var(--doc-radius)}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:12px 13px;vertical-align:top;text-align:left;border-bottom:1px solid var(--doc-border)}th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;background:var(--doc-card);color:var(--doc-muted)}tr:last-child td{border-bottom:0}td:first-child{font-weight:600}code{font-family:var(--font-mono,ui-monospace,SFMono-Regular,monospace);font-size:.88em;overflow-wrap:anywhere}pre{background:var(--code-background,#eef1f4);padding:16px;border-radius:var(--doc-radius);overflow:auto;font-size:12px;line-height:1.65;tab-size:2}pre code{font-size:inherit;overflow-wrap:normal}
+    .flow{display:flex;gap:8px;align-items:stretch;margin:18px 0}.flow .node{flex:1;min-width:0;background:var(--doc-card);padding:16px;border-radius:var(--doc-radius);font-size:12px}.flow .node strong{display:block;font-size:14px;margin:4px 0 7px}.flow .arrow{align-self:center;color:var(--doc-accent);font-size:20px}.flow .step{font-size:10px;letter-spacing:.08em;color:var(--doc-accent)}.lane{border:1px solid var(--doc-border);border-radius:var(--doc-radius);padding:16px;margin:12px 0}.lane-label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--doc-accent);font-weight:750;margin-bottom:10px}.lane .flow{margin:0}.connector{text-align:center;font-size:12px;color:var(--doc-muted);padding:2px 0}.node small{display:block;color:var(--doc-muted);font-size:11px}.relations{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}.relations .relation{text-align:center;font-size:12px;color:var(--doc-muted)}
+    details{border:1px solid var(--doc-border);border-radius:var(--doc-radius);padding:13px 16px;margin:12px 0}summary{cursor:pointer;font-weight:650;line-height:1.5}details[open] summary{margin-bottom:14px}details p{font-size:14px}.formula{font-family:var(--font-mono,ui-monospace,monospace);font-size:13px;padding:11px 0;border-top:1px solid var(--doc-border)}.formula:first-of-type{border-top:0}.sim-controls{display:grid;grid-template-columns:1fr 1fr;gap:18px}.sim-controls label{display:block;font-size:13px}.sim-controls input{width:100%;accent-color:var(--doc-accent)}.sim-values{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}.sim-values strong{display:block;font-size:23px;font-weight:650;line-height:1.3}.sim-values span{font-size:11px;color:var(--doc-muted)}.budget{display:grid;grid-template-columns:118px 1fr 110px;gap:12px;align-items:center;font-size:12px;margin:15px 0}.track{height:13px;border-radius:5px;overflow:hidden;background:var(--secondary,#e1e7eb)}.fill{height:100%;width:0;background:var(--chart-1,#227d78);transition:width .15s}.budget:last-child .fill{background:var(--chart-2,#77955c)}.budget-output{text-align:right;font-variant-numeric:tabular-nums}.sim-state{font-size:13px;margin-top:14px}.sources{font-size:12px;color:var(--doc-muted);border-top:1px solid var(--doc-border);padding:18px 0}.sources li{margin:8px 0}.footnote{font-size:11px;color:var(--doc-muted);margin:20px 0 30px}.section-end{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--doc-border);margin-top:28px;padding-top:14px;font-size:12px}.section-end button{cursor:pointer;border:0;background:transparent;color:var(--doc-accent);padding:6px;font:inherit}.status-strip{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+    @media(max-width:620px){h1{font-size:30px}h2{font-size:25px}.lead,.section-intro{font-size:16px}.grid,.grid.three{grid-template-columns:1fr}.tabs{grid-template-columns:repeat(2,1fr)}.flow{flex-direction:column}.flow .arrow{transform:rotate(90deg);font-size:16px;height:18px}.flow .node{width:100%}.sim-controls{grid-template-columns:1fr}.sim-values{gap:6px}.sim-values strong{font-size:20px}.budget{grid-template-columns:82px 1fr 92px;font-size:11px;gap:6px}.relations{grid-template-columns:1fr}.relations .relation{padding:3px}th,td{padding:10px;font-size:12px}.meta{gap:6px 12px}}
+    @media print{.tabs,.toolbar,.section-end,.sim-controls{display:none!important}.panel[hidden]{display:block!important}.panel{break-before:page}#mindset{break-before:auto}details{break-inside:avoid}details>*{display:block!important}summary{display:block}body{font-size:10pt;color:#111}h1{font-size:25pt}h2{font-size:21pt}h3{font-size:15pt}.card,.callout,pre{background:transparent;border:1px solid #bbb}.table-wrap{overflow:visible}a{color:inherit}.sources{break-before:page}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">System design · Decision record v1</div>
+    <h1>From a Bangkok plot<br>to an explainable building concept.</h1>
+    <p class="lead">A browser-based feasibility tool that makes the rules, allowed space, floor areas and two editable 3D proposals agree—even when a user changes the design into something that fails.</p>
+    <div class="meta"><span>18 December 2026</span><span>TypeScript · Vercel · Supabase</span><span>Research-backed design · not yet implemented</span></div>
+    <div class="toolbar"><button id="view-all" type="button">Read all sections</button><button id="print-doc" type="button">Print / save PDF</button><a href="demo-site-evidence.md">Parcel &amp; road evidence memo ↗</a></div>
+    <div class="status-strip"><span class="chip good">R5 category confirmed</span><span class="chip">User-selected locations and plots</span><span class="chip">48-hour assignment first</span></div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Document sections">
+    <button type="button" id="tab-mindset" role="tab" aria-controls="mindset" aria-selected="true"><span>01 / PURPOSE</span>Mindset</button>
+    <button type="button" id="tab-principle" role="tab" aria-controls="principle" aria-selected="false" tabindex="-1"><span>02 / INVARIANTS</span>First Principle</button>
+    <button type="button" id="tab-data" role="tab" aria-controls="data" aria-selected="false" tabindex="-1"><span>03 / REPRESENTATION</span>From Principles to Data</button>
+    <button type="button" id="tab-architecture" role="tab" aria-controls="architecture" aria-selected="false" tabindex="-1"><span>04 / SYSTEM</span>Architecture Assembled</button>
+  </nav>
+
+  <section class="panel" id="mindset" role="tabpanel" aria-labelledby="tab-mindset">
+    <div class="eyebrow">01</div><h2>Mindset</h2>
+    <p class="section-intro">The useful answer is a traceable argument: “Under these rules and these site assumptions, this geometry supports this amount of development, with these remaining dependencies.”</p>
+    <div class="grid">
+      <article class="card"><div class="number">THE USER'S DECISION</div><h3 style="margin-top:0">Is this land worth developing?</h3><p>A developer needs plausible capacity, two distinct ways to use it, and a clear account of what could invalidate the conclusion before commissioning detailed architectural work.</p></article>
+      <article class="card"><div class="number">THE ENGINEERING STANDARD</div><h3 style="margin-top:0">Every visible claim has a witness.</h3><p>A displayed floor has a polygon. An area has an accounting definition. A check has a measured value, limit, source and applicability. A site fact has provenance.</p></article>
+    </div>
+    <h3>The agreed product boundary</h3>
+    <div class="table-wrap"><table><thead><tr><th>Decision</th><th>First release</th></tr></thead><tbody>
+      <tr><td>Geography</td><td><strong>ย.5 (R5, medium-density residential) confirmed by the user on 18 December 2026.</strong> Users choose a location and draw arbitrary valid plot shapes in the app. No team-selected subzone, curated neighborhood or fixed demo plot is required. Resolve R5 coverage and applicable overlays for the selected plot; load its actual surroundings. Unknown coverage stays conditional, and known non-R5 or cross-zone cases are explicitly unsupported.</td></tr>
+      <tr><td>Uses and size</td><td>Collective residential and bounded ordinary office. Generated concepts stay below 23 m classification height and below 10,000 m² extra-large area, using the applicable measurements. These are product limits. Large-building rules still apply.</td></tr>
+      <tr><td>Alternatives</td><td>Two deterministic strategies: broader/lower and narrower/taller. Both use a uniform floor stack and receive independent checks. Report fewer feasible options honestly if a plot cannot fit two.</td></tr>
+      <tr><td>Free-form editing</td><td>Edit footprint vertices; move/rotate the footprint; change floor count and floor-to-floor height. All floors repeat the edited footprint. No individual-floor outline editing, stepped stacks, room CAD or arbitrary mesh sculpting in v1.</td></tr>
+      <tr><td>Edit ownership</td><td>Keep edited geometry through plot, road and use changes; re-evaluate it immediately. Preserve failing edits. Offer undo, reset and explicit Regenerate. Untouched generated options can regenerate automatically.</td></tr>
+      <tr><td>Evidence and compliance</td><td>Allow conditional exploration with labelled assumptions. Separate evaluated checks from unresolved requirements and approval dependencies. A known failure remains a failure.</td></tr>
+      <tr><td>Persistence</td><td>Public demo without login. Local recovery and immutable, read-only share snapshots. Editing a shared snapshot creates a local fork; saving it creates a new link.</td></tr>
+    </tbody></table></div>
+    <h3>What success looks like</h3>
+    <ol>
+      <li><strong>Draw:</strong> a concave plot appears over recognizable real roads and buildings; the app identifies supported coverage and missing site evidence.</li>
+      <li><strong>Understand:</strong> selecting a rule highlights its spatial effect or area budget, alongside the source clause and measurement reference.</li>
+      <li><strong>Compare:</strong> two concepts show footprint, floors, both height measurements, area ledgers, open-space checks and unresolved dependencies.</li>
+      <li><strong>Edit:</strong> dragging a footprint corner updates the 3D shape and invalidates previous verdicts immediately; a fresh result replaces all geometry-derived metrics together.</li>
+      <li><strong>Share:</strong> another person opens exactly the saved inputs, assumptions, edited concepts and versioned results without signing in.</li>
+    </ol>
+    <div class="callout"><strong>Parking reservation ≠ validated parking layout.</strong><p>Reserving 300 m² using an assumed 30 m² per car suggests ten spaces. It does not demonstrate stall dimensions, aisle geometry, turning, entrance location or lawful road access. Those are distinct checks. Likewise, passing the implemented massing checks does not establish structural safety, EIA approval or a construction permit.</p></div>
+    <h3>What the research actually establishes</h3>
+    <p>The evidenced legal baseline is the 2013 plan, its corrigendum and the enacted March 2026 partial amendment. Reviewed ย.5 controls retain FAR 4, OSR 7.5% and permeable planting of at least 50% of actual qualifying open area. Legal applicability and site overlays still need resolution. <a href="#src-legal">[R2]</a></p>
+    <details><summary>Historical parcel research: optional test case, not a selection gate</summary>
+      <p><strong>Rama IX Soi 57/2, Suan Luang</strong> has a listing pin at <code>13.745312, 100.637432</code>, claimed ย.5-19 zoning, 776 m² area and 5 m road ROW. All are seller claims. Approximate dimensions of 25 × 29 m imply 725 m², so the listing cannot establish a cadastral polygon.</p>
+      <p>The official district map contains ย.5-19 and the neighborhood, but exact parcel containment was not verified. Legal road status, boundaries, widening and network access remain unknown. The inspected BMA footprint layers do not advertise coverage there; OSM coverage still needs a feature inventory.</p>
+      <p><strong>Consequence:</strong> retain it as an optional conditional or failure-case fixture. Users select their own plots; resolving this candidate is not a release gate. A verified 5 m road would not satisfy the ≥12 m road branch for an ordinary office over 300 m²; it would also fail the ≥6 m access condition where parking for at least 15 cars triggers BMA §90. <a href="#src-site">[R5]</a></p>
+    </details>
+    <div class="section-end"><span>Purpose → measurable invariants</span><button type="button" data-next="principle">First Principle →</button></div>
+  </section>
+
+  <section class="panel" id="principle" role="tabpanel" aria-labelledby="tab-principle" hidden>
+    <div class="eyebrow">02</div><h2>First Principle</h2>
+    <p class="section-intro">Development feasibility is the intersection of legal applicability, measured site facts, geometric constraints and area accounting. Each has its own representation and uncertainty.</p>
+    <div class="flow" aria-label="Site evidence selects applicable rules; rules produce a spatial envelope and area budgets; proposed floor polygons are independently evaluated.">
+      <div class="node"><span class="step">INPUT</span><strong>Site + evidence</strong>Parcel, roads, elevations, use, overlays.</div><span class="arrow" aria-hidden="true">→</span>
+      <div class="node"><span class="step">CONSTRAINTS</span><strong>Envelope + budgets</strong>Permissible space and separately counted area limits.</div><span class="arrow" aria-hidden="true">→</span>
+      <div class="node"><span class="step">PROPOSAL</span><strong>Actual floor polygons</strong>Generated or manually edited, with a repeatable stack.</div><span class="arrow" aria-hidden="true">→</span>
+      <div class="node"><span class="step">PROOF</span><strong>Independent checks</strong>Measured outcome, provenance and remaining dependencies.</div>
+    </div>
+    <div class="grid">
+      <article class="card"><div class="number">P1 / DIMENSIONS</div><h4>Land, floor area and volume differ.</h4><p>FAR is an area budget. A setback envelope describes space. Neither guarantees the entire envelope can be filled with floors. Context buildings are separate from proposed buildings and cannot silently consume proposal area.</p></article>
+      <article class="card"><div class="number">P2 / MEASUREMENT</div><h4>The reference is part of the rule.</h4><p>Centerline, near road boundary and opposite road boundary are different geometries. General height is road-to-highest-part; high-rise height is ground-to-roof-deck, subject to roof cases.</p></article>
+      <article class="card"><div class="number">P3 / FEEDBACK</div><h4>A design can change its rule family.</h4><p>Area and height determine legal classes. Reclassify every generated or edited proposal; never select a class once and assume subsequent edits remain within it.</p></article>
+      <article class="card"><div class="number">P4 / TRUTH</div><h4>An assumption is not evidence.</h4><p>A source-backed law with an assumed road width yields a conditional check. A precise calculation cannot remove uncertainty in the input or in the law's applicability.</p></article>
+      <article class="card"><div class="number">P5 / OWNERSHIP</div><h4>Editing changes the proposal, not the law.</h4><p>Keep infeasible geometry visible. Explain violations and highlight the offending edge or measure. Undo restores a design; regeneration proposes a replacement.</p></article>
+      <article class="card"><div class="number">P6 / CONSISTENCY</div><h4>One revision owns the whole result.</h4><p>Scene, ledger, rules, checks and assumptions share an input revision and version hashes. Never show a fresh shape beside yesterday's green checklist.</p></article>
+    </div>
+    <h3>Turn laws into measurable constraints</h3>
+    <div class="table-wrap"><table><thead><tr><th>Control</th><th>Representation and evaluation</th></tr></thead><tbody>
+      <tr><td>Zone + use</td><td>Whole-parcel containment and overlays select a versioned rule family. Office operating area above 300 through 1,000 m² needs its qualifying exception; the ordinary-office exception does not extend beyond 1,000 m².</td></tr>
+      <tr><td>FAR</td><td><code>Σ counted floor area ≤ 4 × site area</code>. Preserve the area's statutory definition and any verified exclusions.</td></tr>
+      <tr><td>OSR + ground open space</td><td><code>OSR-open ≥ 0.075 × counted area</code>; residential BMA open space <code>≥ 0.30 × site area</code>. Use separate qualifying masks until their definitions are shown equivalent.</td></tr>
+      <tr><td>Permeable planting</td><td><code>qualifying planting ≥ 0.50 × actual qualifying open area</code>. Do not halve only the minimum required open area. Asphalt parking is not automatically permeable planting.</td></tr>
+      <tr><td>Setbacks</td><td>Construct exclusions from the applicable boundary references. A symmetric 8 m road with a 6 m centerline setback implies 2 m from its near boundary in the applicable rule branch; it does not imply a 6 m parcel inset.</td></tr>
+      <tr><td>Road-height control</td><td>For a supported straight-road case, <code>h(p) ≤ 2 × distance(p, opposite road boundary)</code>. Evaluate the proposal's highest relevant points. Curved/corner/multiple-road cases need separate supported geometry.</td></tr>
+      <tr><td>Building-road relation</td><td>Recompute building-facing length, external perimeter and distance. Parcel frontage does not prove BMA §53: adjoining building face must be <em>more than</em> 1/8 of perimeter and within 20 m.</td></tr>
+    </tbody></table></div>
+    <p class="caption">Rules summarized from the legal validation memo. Precedence, exceptions and qualifying definitions must be settled before a rule can issue an unconditional pass. “Apply whichever number is stricter” is not an applicability model. <a href="#src-legal">[R2]</a></p>
+
+    <h3>An area budget you can inspect</h3>
+    <div class="card" id="arithmetic-example">
+      <p><strong>Illustrative 1,600 m² residential plot.</strong> Adjust a uniform stack to see why both footprint and floors matter. This example assumes all remaining ground qualifies under both open-space definitions and all floors count for FAR; it tests only this arithmetic, not a real site's compliance.</p>
+      <div class="sim-controls"><label for="footprint">Footprint: <output id="footprint-value">600</output> m²<input id="footprint" type="range" min="200" max="1200" step="50" value="600"></label><label for="floors">Identical floors: <output id="floors-value">6</output><input id="floors" type="range" min="2" max="8" step="1" value="6"></label></div>
+      <div class="sim-values"><div><strong id="gfa-value">3,600</strong><span>counted floor area · m²</span></div><div><strong id="open-value">1,000</strong><span>assumed qualifying open · m²</span></div><div><strong id="planting-value">500</strong><span>minimum planting · m²</span></div></div>
+      <div class="budget"><span>FAR used</span><div class="track"><div class="fill" id="far-bar" style="width:56.25%"></div></div><span class="budget-output" id="far-label">3,600 / 6,400</span></div>
+      <div class="budget"><span>Open provided</span><div class="track"><div class="fill" id="open-bar" style="width:62.5%"></div></div><span class="budget-output" id="open-label">1,000 ≥ 480</span></div>
+      <p class="caption">Bars use the FAR cap and plot area as their respective scales. Open requirement here is max(30% of plot, 7.5% of floor area).</p>
+      <div id="sim-status" class="sim-state" role="status" aria-live="polite">The FAR and open-area arithmetic passes. Other checks remain unevaluated.</div>
+    </div>
+
+    <h3>Evaluation has two axes</h3>
+    <p><strong>Outcome:</strong> pass, fail, needs verification, not applicable or outside supported scope. <strong>Basis:</strong> verified evidence or an explicit assumption. A numerical pass based on an assumption is visibly conditional. Scope/evidence warnings remain visible alongside failures.</p>
+    <div class="callout warn"><strong>Aggregate without hiding information.</strong><p>If a supported check fails, show <em>fails evaluated checks</em>. Otherwise, missing evidence or applicable unevaluated checks makes the summary <em>conditional / incomplete</em>. Crossing an unsupported class shows <em>outside supported scope</em>. Only a complete set of supported, evidenced checks can show <em>passes evaluated massing checks</em>—never “permit approved.” EIA required is an approval dependency, not an automatic geometry failure.</p></div>
+    <div class="section-end"><span>Invariants → data contracts</span><button type="button" data-next="data">From Principles to Data →</button></div>
+  </section>
+
+  <section class="panel" id="data" role="tabpanel" aria-labelledby="tab-data" hidden>
+    <div class="eyebrow">03</div><h2>From Principles to Data</h2>
+    <p class="section-intro">Store the evidence and intent required to reproduce a result. Derive the scene and arithmetic from the same canonical proposal. Keep editable inputs separate from immutable published snapshots.</p>
+    <h3>Coordinate and geometry contract</h3>
+    <ul>
+      <li><strong>Exchange:</strong> GeoJSON in WGS84, coordinate order longitude/latitude. Preserve imported source CRS and source geometry; a source marked UTM47N must not be parsed as degrees.</li>
+      <li><strong>Compute:</strong> project into EPSG:32647, then subtract a documented local origin. All distances use metres and areas use square metres. Map Mercator rendering coordinates are never used as ground-area measurements.</li>
+      <li><strong>Topology:</strong> validate rings, winding, closure, finite coordinates and self-intersections. Derived setbacks can be empty or disconnected. Preserve holes and multipolygons in geometry and triangulation; do not bridge gaps to manufacture floor area.</li>
+      <li><strong>Supported concepts:</strong> one connected building footprint per option in v1, repeated at each floor. A split envelope can yield alternatives on different components. Combining multiple buildings needs extra inter-building rules and is deferred.</li>
+      <li><strong>Numerics:</strong> retain full measurement precision; round only for display. Start with a documented 1 mm geometry precision grid, validate it against fixtures, and mark near-boundary numerical ambiguity for verification. Never turn tolerance into extra legal allowance.</li>
+    </ul>
+    <h3>Core TypeScript contracts</h3>
+    <p class="caption">Illustrative domain interfaces; runtime Zod schemas enforce units, bounds and discriminated evidence states. Names do not imply these types are implemented yet.</p>
+    <pre><code>type Evidence&lt;T&gt; =
+  | { status: "verified"; value: T; sourceIds: string[];
+      verifiedAt: string; verifiedBy: string; scope: string }
+  | { status: "seller-claimed" | "user-assumed";
+      value: T; reason: string; sourceIds: string[] }
+  | { status: "unknown"; reason: string };
+
+interface Scenario {
+  id: string;
+  revision: number;
+  parcel: GeoJSON.Polygon; // modelling boundary ≠ title evidence
+  parcelEvidence: Evidence&lt;ParcelRecord&gt;;
+  frontage: BoundaryReference; // stable segment id, not array index
+  road: RoadEvidence; // separate boundaries, ROW, public status,
+                     // network, widening, road/ground datums
+  use: "collective-residential" | "ordinary-office";
+  ruleSetVersion: string;
+  contextVersion: string;
+  assumptions: Assumption[];
+  options: UniformStack[];
+}
+
+interface UniformStack {
+  id: string;
+  origin: "generated" | "user-edited";
+  footprint: MetricPolygon; // projected, local origin recorded
+  floors: number;
+  floorToFloorM: number;
+  baseElevationM: number;
+  roofAndParapetM: number;
+  program: AreaAndUnitInputs; // own provenance, no guessed unit pass
+}
+
+interface Evaluation {
+  inputRevision: number;
+  inputHash: string;
+  engineVersion: string;
+  ruleSetVersion: string;
+  floorLedger: FloorLedgerEntry[];
+  geometry: EnvelopeAndProposal;
+  checks: CheckResult[];
+  dependencies: ApprovalOrReview[];
+}
+
+interface CheckResult {
+  ruleId: string;
+  outcome: "pass" | "fail" | "needs-verification"
+    | "not-applicable" | "outside-supported-scope";
+  basis: "verified" | "conditional";
+  measured?: number;
+  limit?: number;
+  unit?: "m" | "m2" | "ratio" | "count";
+  measurementDefinition: string;
+  sourceIds: string[];
+  inputEvidenceIds: string[];
+  reason: string;
+  witnessGeometry?: GeoJSON.Geometry;
+}</code></pre>
+    <h3>Separate ledgers, even when values happen to match</h3>
+    <div class="table-wrap"><table><thead><tr><th>Record</th><th>Required meaning</th><th>Derivation</th></tr></thead><tbody>
+      <tr><td>Physical floor</td><td>Actual slab/footprint polygon at a defined elevation</td><td>One row per repeated floor; polygon area is independently measured.</td></tr>
+      <tr><td>FAR-counted area</td><td>Area under the selected plan's counting definition</td><td>Count whole plates by default; any exclusion needs a sourced, supported policy.</td></tr>
+      <tr><td>Class / EIA / office / parking area</td><td>Separate statutory denominators</td><td>Store definition-specific masks or explicit inputs. Missing program detail yields conditional/unknown results; gross area is not silently renamed usable area.</td></tr>
+      <tr><td>Open + permeable ground</td><td>Distinct qualifying spatial masks</td><td>Derive candidate ground reservations; exclude covered or disqualified regions. Evidence of qualification is separate from polygon area. Unallocated ground is not automatically planting.</td></tr>
+      <tr><td>Units and parking supply</td><td>Actual program count or declared assumption</td><td>No “GFA / 20” unit count masquerading as a verified design. Estimated parking capacity has no layout-pass status.</td></tr>
+    </tbody></table></div>
+    <p>The uniform-stack identity <code>physical area = footprint area × floors</code> is a reconciliation check. The rendered stack and per-floor ledger still derive from the same footprint. It cannot substitute for all statutory area definitions.</p>
+
+    <h3>Supabase persistence model</h3>
+    <div class="relations" aria-label="Source documents connect to versioned rules; neighborhoods connect to site evidence and context; scenarios pin versions and own proposal and evaluation snapshots.">
+      <div class="card"><h4>source_documents + source_clauses</h4><p class="caption">URL, issuer, dates, legal status, clause/page, local hash, extraction notes, license.</p></div><div class="relation">support →</div><div class="card"><h4>rule_sets + rules</h4><p class="caption">Immutable versions; applicability, units, measurement reference, evaluator key, unresolved interpretation.</p></div>
+      <div class="card"><h4>neighborhoods + zone_features</h4><p class="caption">Supported extent, exact subzone, plan version, polygon provenance and overlay audit.</p></div><div class="relation">scope →</div><div class="card"><h4>site_evidence + context_manifests</h4><p class="caption">Road/site facts, bounding boxes, asset hashes, feature provenance, source dates and reuse rights.</p></div>
+      <div class="card"><h4>scenario_snapshots</h4><p class="caption">Inputs, both proposals, assumptions, rule/context/engine versions, accepted result, checksum.</p></div><div class="relation">addressed by →</div><div class="card"><h4>share_links</h4><p class="caption">Random capability token hash, snapshot id, creation time and revocation state. No public listing API.</p></div>
+    </div>
+    <p><strong>Postgres + PostGIS</strong> store/query zone and support geometry using spatial indexes. Immutable context extracts live in Supabase Storage if redistribution is permitted. Store published rule data as declarative JSON with allowlisted evaluator identifiers; never run database-supplied JavaScript.</p>
+    <details><summary>Immutability, evidence changes and saved versions</summary>
+      <p>Publishing a rule correction creates a new rule-set version. Existing links retain their original snapshot and display its date and version. Offer “Re-evaluate with current rules” as a new local scenario, preserving the old result. A saved evaluation is historical evidence of what the engine reported, not proof of current permission.</p>
+      <p>Snapshot inputs and outputs are immutable after creation. Schema migrations must preserve reading old snapshots or provide an explicit versioned converter. Canonical serialization, fixed candidate seeds and engine build hashes support reproducibility. Keep server/client fixtures to detect numerical divergence.</p>
+      <p>A changed parcel can invalidate frontage associations, zone matches, site records and survey scope. Stable feature/segment ids help track references; deleting or splitting a referenced edge requires explicit reassociation. Never silently transfer “verified frontage” to a different edge.</p>
+    </details>
+    <div class="section-end"><span>Contracts → components and execution</span><button type="button" data-next="architecture">Architecture Assembled →</button></div>
+  </section>
+
+  <section class="panel" id="architecture" role="tabpanel" aria-labelledby="tab-architecture" hidden>
+    <div class="eyebrow">04</div><h2>Architecture Assembled</h2>
+    <p class="section-intro">Keep the edit-and-evaluate loop in the browser. Use Vercel for delivery and bounded server endpoints, and Supabase for versioned evidence, spatial data and immutable snapshots.</p>
+    <div role="img" aria-label="Architecture: a Next.js client contains a MapLibre and Three.js scene, an editor and local state. A Web Worker runs metric geometry, rules, generation and independent evaluation. Vercel APIs load manifests and validate share snapshots. Supabase PostGIS and Storage persist versioned data and snapshots. Offline TypeScript ingestion publishes reviewed evidence.">
+      <div class="lane"><div class="lane-label">Browser · TypeScript / React</div><div class="flow"><div class="node"><strong>Map + editor</strong>MapLibre · Terra Draw<br>Parcel / footprint / frontage</div><span class="arrow">↔</span><div class="node"><strong>Scenario state</strong>Zustand · command history<br>IndexedDB recovery</div><span class="arrow">↔</span><div class="node"><strong>3D + evidence UI</strong>Three.js map layer<br>Ledger / checks / sources</div></div></div>
+      <div class="connector">↓ immutable revisioned inputs &nbsp; / &nbsp; ↑ one atomic result</div>
+      <div class="lane"><div class="lane-label">Browser Web Worker · pure domain packages</div><div class="flow"><div class="node"><strong>Project + validate</strong>proj4 · JSTS geometry</div><span class="arrow">→</span><div class="node"><strong>Resolve + propose</strong>Rules · envelope · two generators</div><span class="arrow">→</span><div class="node"><strong>Evaluate + measure</strong>Independent predicates<br>Area ledger · witnesses</div></div></div>
+      <div class="connector">Network only for bootstrap, assets and explicit sharing—not vertex dragging</div>
+      <div class="lane"><div class="lane-label">Vercel · Next.js hosting + Node route handlers</div><div class="flow"><div class="node"><strong>Manifest delivery</strong>Published rules / coverage<br>Cache by immutable version</div><span class="arrow">↔</span><div class="node"><strong>Snapshot boundary</strong>Validate · rate-limit<br>Recompute · create / read link</div></div></div>
+      <div class="connector">↓ server-scoped access</div>
+      <div class="lane"><div class="lane-label">Supabase</div><div class="flow"><div class="node"><strong>Postgres + PostGIS</strong>Sources · rules · zone geometry<br>Snapshots · capability hashes</div><span class="arrow">+</span><div class="node"><strong>Storage</strong>Licensed context extracts<br>Versioned asset manifests</div></div></div>
+      <div class="connector">↑ reviewed publication from repeatable TypeScript ingestion scripts</div>
+    </div>
+
+    <h3>Technology choices and boundaries</h3>
+    <div class="table-wrap"><table><thead><tr><th>Choice</th><th>Responsibility and reason</th></tr></thead><tbody>
+      <tr><td>Next.js + React + TypeScript</td><td>One Vercel application for public routes and share APIs. Keep map/WebGL components client-only and lazily loaded. Strict TypeScript and Zod protect input and worker contracts.</td></tr>
+      <tr><td>MapLibre GL JS + Terra Draw</td><td>Geographic context and polygon vertex editing. Add application controls for frontage selection, rotation and stack parameters. Terra Draw is an interaction adapter; domain geometry owns validity and units. <a href="#src-tech">[T3–T4]</a></td></tr>
+      <tr><td>Three.js custom map layer</td><td>Envelope, slabs, floors and violation highlights share the map camera and depth buffer. Triangulate with holes preserved. Reuse meshes; dispose buffers; handle WebGL loss. Avoid separate unsynchronized map and scene cameras.</td></tr>
+      <tr><td>proj4 + JSTS behind a geometry adapter</td><td>Metric projection, polygon validation, boolean operations, buffers and distance predicates. Verify pinned package compatibility in browser worker and Node before committing to the adapter. Buffering alone is not a legal envelope algorithm.</td></tr>
+      <tr><td>Web Worker + Zustand + IndexedDB</td><td>Keep geometry off the UI thread, state transitions explicit and local drafts recoverable. Store bounded undo commands and committed checkpoints; do not write the entire scene on every pointer event.</td></tr>
+      <tr><td>Supabase Postgres / PostGIS / Storage</td><td>Versioned relational provenance, geographic scope queries and licensed assets. PostGIS validates ingestion and provides an independent fixture reference; it does not sit in the drag loop. <a href="#src-tech">[T1–T2]</a></td></tr>
+      <tr><td>Vitest + Playwright</td><td>Domain boundary/geometry fixtures, workflow integration and browser interaction checks. These are planned implementation checks, not tests already run for an app.</td></tr>
+    </tbody></table></div>
+    <p>No runtime LLM is needed for geometry or verdicts. AI can assist research and rule extraction upstream; a reviewed source, applicability rule and deterministic evaluator must stand behind a published control.</p>
+
+    <details open><summary>The computation pipeline</summary>
+      <ol>
+        <li><strong>Normalize and validate.</strong> Check parcel topology, finite values, supported extent, use/program inputs and reference validity. Reject malformed geometry without erasing the user's editable outline.</li>
+        <li><strong>Resolve applicability.</strong> Select pinned rules; derive evidence dependencies, site overlays and legal classes. Unsupported road/corner/overlay situations remain explicit.</li>
+        <li><strong>Construct constraints.</strong> In metric space build boundary exclusions and height controls. Compute cross-sections at floor/height transitions; subtract legal exclusions with robust topology. For a uniform stack, intersect admissible sections through its occupied height.</li>
+        <li><strong>Generate only when appropriate.</strong> Search a bounded deterministic set of aligned rectangles/bars and site-conforming footprints within valid components. Rank a broader/lower and a narrower/taller stack under separate objectives. Preserve user-edited proposals unless Regenerate is requested.</li>
+        <li><strong>Reclassify and independently evaluate.</strong> Measure final proposal geometry without trusting the generator's cached pass flags. If classification changes, apply the resulting rules and recheck. Use bounded iterations; unresolved cycles return a reason, never a forced pass.</li>
+        <li><strong>Publish atomically.</strong> Return geometry, ledgers, checks, assumptions and witness geometries with input hash/revision. Accept only if that revision still matches current state.</li>
+      </ol>
+      <p>The independent evaluator recomputes distances, containment and areas from actual proposal polygons. It may share tested geometry primitives with the generator, but not the generator's success verdict. Polygon-difference tests catch intrusions that corner-only tests miss on concave boundaries.</p>
+      <p>A uniform stack cannot fill every part of a sloped envelope. That unused volume is an honest consequence of the agreed editing model; it is not a reason to draw stepped floors that the data model cannot edit.</p>
+    </details>
+
+    <details open><summary>Live edits, invalid geometry and concurrency</summary>
+      <p><strong>Pointer move → draft geometry → increment revision → mark results pending → enqueue worker evaluation → atomic acceptance.</strong> Draw provisional outlines immediately. Coalesce rapid edits into a latest-input queue; discard obsolete responses. Chunk or terminate superseded expensive jobs so dropping results does not leave the latest edit stuck behind old work.</p>
+      <p><strong>Legal violation:</strong> render the valid polygon in its edited position and show failures. <strong>Malformed polygon:</strong> retain the editable outline with an error; suppress its 3D solid and current metrics until valid. A faded historical model, if shown, is explicitly labelled stale and has no current pass badge.</p>
+      <p>Plot/road/use changes recompute envelopes and checks for both options. Edited footprints remain where the user put them, including outside a newly drawn plot. A use change does not silently rewrite user-entered height or floor count. Undo/redo restores scenario commands, then recomputes derived results.</p>
+    </details>
+
+    <details><summary>API, sharing and access control</summary>
+      <div class="table-wrap"><table><thead><tr><th>Endpoint</th><th>Contract</th></tr></thead><tbody>
+        <tr><td><code>GET /api/bootstrap</code></td><td>Published coverage/rule/context versions and asset manifest. Immutable assets get versioned cache URLs; the current-version pointer has a short cache lifetime.</td></tr>
+        <tr><td><code>POST /api/shares</code></td><td>Bounded scenario inputs + pinned versions + idempotency key. Validate schema, geometry and scope; recompute server-side with the same pure engine. Persist accepted inputs/result transactionally. Never trust a client-submitted pass verdict.</td></tr>
+        <tr><td><code>GET /api/shares/:token</code></td><td>Hash the random token, resolve a non-revoked immutable snapshot and return the saved versioned report. Missing/revoked links return the same generic not-found response.</td></tr>
+      </tbody></table></div>
+      <p>Use at least 192 bits of cryptographically random capability entropy. Anyone holding a share link can read it; omit personal details from snapshots. Serve a generic page shell, fetch snapshot data after navigation, use <code>noindex</code> and <code>Referrer-Policy: no-referrer</code>, and keep capability tokens out of analytics/error payloads.</p>
+      <p>Keep snapshot/link tables in a non-exposed schema or revoke all client grants; exposed tables require RLS and intentional grants. Only published reference data may be publicly readable. Server keys stay in Vercel secrets. A random id combined with public unrestricted table reads is not access control.</p>
+      <p>Limit request bytes, vertices, floors and compute time. Use Vercel edge protection plus a durable server-side quota/counter; per-instance memory is insufficient for serverless rate limiting. Disable repeated clicks during creation and return the same response for an idempotent retry. Save failures keep the local draft intact.</p>
+    </details>
+
+    <details><summary>Context ingestion and evidence publication</summary>
+      <p>A repeatable TypeScript script imports available official R5 zone/overlay material. On location selection, retrieve licensed footprint/road context for a bounded area and cache it by extent and source version; fetch new coverage when the selected location moves outside the cache. Preserve raw source hashes, acquisition dates, CRS, extent and rights. Quarantine invalid features rather than quietly replacing them with fabricated geometry.</p>
+      <p>For context height, retain per-feature basis: explicit height tag, level count × disclosed assumed height, fallback estimate, or missing. Do not double-extrude an outline when building parts already model it. OSM needs attribution and ODbL handling; public BMA access does not establish redistribution permission.</p>
+      <p>Check actual footprint coverage and map alignment at the selected location; show unavailable or incomplete context explicitly. OSM centerlines remain visual/context data unless backed by legal road evidence. Source-derived road boundaries and user-assumed boundaries are separately styled and labelled. No live Overpass request runs on a drag.</p>
+      <p>Load the selected context once and cache by manifest hash. On network failure, previously cached data retains its date/version; absent context shows a clear unavailable state. Never replace missing real surroundings with invented blocks.</p>
+    </details>
+
+    <h3>Performance budgets and failure behavior</h3>
+    <p>These are proposed acceptance targets to measure on a normal laptop, not achieved benchmarks. Initial guardrails: up to 200 parcel vertices, 200 footprint vertices per option, two options, 20 floors subject to the stricter height cap, and 2,000 visible context features. Above a limit, explain the supported limit rather than simplifying analysis geometry silently.</p>
+    <div class="table-wrap"><table><thead><tr><th>Target</th><th>Design response</th></tr></thead><tbody>
+      <tr><td>Responsive dragging</td><td>Target 60 fps; show provisional outline within the next frame. Debounce/coalesce evaluation around 100–150 ms. Avoid React state updates for every WebGL vertex.</td></tr>
+      <tr><td>Fresh result ≤300 ms p95</td><td>Measure after the last edit at supported fixture complexity. Over 1 second, show progress; at a 2-second worker budget, return an explicit incomplete/error state and retain the edit.</td></tr>
+      <tr><td>Two initial options ≤2 seconds</td><td>Bound the candidate search, cache invariant geometry and reuse loaded context. Report search exhaustion; never equate “not found” with mathematical proof that no design exists.</td></tr>
+      <tr><td>Share creation bounded</td><td>Use a 5-second application compute budget within the configured Vercel function limit, with a visible retry path. No long-running background jobs or GPU service required.</td></tr>
+      <tr><td>Deployment failure isolation</td><td>Vercel previews use a separate Supabase environment and reviewed migrations. Align regions where available. Database failure disables remote save/load while a loaded local scenario remains editable.</td></tr>
+    </tbody></table></div>
+
+    <h3>Validation that can catch a convincing wrong answer</h3>
+    <div class="table-wrap"><table><thead><tr><th>Fixture / action</th><th>Expected evidence</th></tr></thead><tbody>
+      <tr><td>L-shape, thin neck, holes, reversed winding</td><td>Correct topology, area and mesh; split/empty offsets stay split/empty. Invalid self-intersections are editable errors, not fabricated polygons.</td></tr>
+      <tr><td>Road widths around 6 / 10 / 20 m</td><td>Correct applicable branch and centerline/boundary reference; unknown road status remains conditional.</td></tr>
+      <tr><td>Height 9 / 15 / 23 m; area 1,000 / 2,000 / 10,000 m²</td><td>Correct inclusive/exclusive comparisons and separate height datums. Exactly 23 m and 10,000 m² cross v1's supported generation classes.</td></tr>
+      <tr><td>Office 300 / 300.01 / 1,000 / 1,000.01 m²</td><td>Parking and zoning use their own definitions/triggers; office exception ceiling is preserved.</td></tr>
+      <tr><td>79 units and 4,000 m² usable area</td><td>EIA dependency still triggers by area. Missing unit count cannot be treated as zero.</td></tr>
+      <tr><td>Perimeter 160 m, roadside face 20 m</td><td>Exactly 1/8 does not pass a “more than 1/8” test.</td></tr>
+      <tr><td>Edit after a pass; rapid alternating edits</td><td>No mixed-revision geometry/checklist. Undo, redo and Regenerate preserve the declared ownership model.</td></tr>
+      <tr><td>Move a footprint beyond plot; raise floors past FAR</td><td>Keep the edit visible, highlight violation witnesses and show failures. Crossing supported height/area scope adds that state.</td></tr>
+      <tr><td>Browser/server parity; rigid transform</td><td>Same canonical input yields matching metrics and predicates. Translation/rotation of the complete local fixture preserves invariant areas and distances within documented precision.</td></tr>
+      <tr><td>Snapshot tampering / replay / DB grants</td><td>Forged client passes are recomputed; retries are idempotent; public roles cannot list or mutate snapshots; read-only links cannot edit the saved object.</td></tr>
+    </tbody></table></div>
+    <p class="caption">Use hand-computed fixtures and independently computed PostGIS geometry as cross-checks. Screenshots alone cannot validate area arithmetic. Test location selection, R5 coverage checks and context loading at representative real locations; test fixtures do not restrict which plots users may select.</p>
+
+    <h3>Build sequence and release gates</h3>
+    <ol>
+      <li><strong>Evidence + geometry spike.</strong> Implement user location/plot selection, R5 coverage resolution, road-evidence inputs and licensed context retrieval. Validate worker/Node geometry parity, concave offsets and hole rendering before polishing the interface. No fixed subzone or demo plot selection is required.</li>
+      <li><strong>Vertical slice.</strong> Parcel → one pinned rule set → metric envelope → one uniform stack → independent ledger/checks → real 3D context.</li>
+      <li><strong>Two options + editing.</strong> Add the second strategy, footprint controls, undo/redo, revision cancellation and failure witnesses. Demonstrate two independently checked fitting options on suitable user-drawn test plots; explain infeasibility or search exhaustion on constrained plots.</li>
+      <li><strong>Persistence + finish.</strong> Local recovery, server-validated immutable shares, attribution, source panel, error states and normal-laptop performance tests.</li>
+      <li><strong>Release review.</strong> Confirm exact geography, applicable interpretations and all claimed pass states; exercise adversarial fixtures and publicly accessible links. Open evidence gaps remain visible release limitations.</li>
+    </ol>
+    <div class="callout warn"><strong>The critical path is correct evaluation of user-selected plots.</strong><p>Users supply the location, drawn plot and road inputs. The app resolves available zoning/context data and records missing evidence or unresolved legal interpretations. Choosing a fixed demo parcel is not a release gate. User input does not automatically verify zoning, road status or legal boundaries; conditional results must remain visibly conditional.</p></div>
+    <details><summary>Future expansion after the first release</summary><p>Add per-floor stepped editing, multiple buildings, geometric parking/fire-access validation, high-rise/extra-large rule families, more verified neighborhoods and optional accounts. Each extends domain contracts and acceptance fixtures before UI controls. Runtime AI explanations could summarize existing evidence later; they must not create rules or alter verdicts.</p></details>
+    <div class="section-end"><span>Every component traces back to an invariant.</span><button type="button" data-next="mindset">Back to Mindset ↑</button></div>
+  </section>
+
+  <footer class="sources" id="sources">
+    <details><summary>Research and technical references</summary>
+      <ol>
+        <li id="src-brief"><strong>R1 · Assignment and product interpretation:</strong> <a href="../ASSIGNMENT.md">assignment brief</a>; <a href="problem-and-regulatory-geometry.md">problem and regulatory geometry</a>; <a href="README.md">research index</a>.</li>
+        <li id="src-legal"><strong>R2 · Legal baseline and measurement:</strong> <a href="legal-validation.md">legal-validation memo</a>; <a href="bangkok-zoning.md">zoning research</a>; <a href="sources/legal-validation/README.md">downloaded primary-source register</a>. Primary anchors: <a href="https://webportal.bangkok.go.th/public/user_files_editor/76/law/y10.pdf">2013 plan</a>, <a href="https://ratchakitcha.soc.go.th/documents/108120.pdf">2026 amendment</a>, <a href="https://webportal.bangkok.go.th/public/user_files_editor/75/basic_info/Laws/03_Yota/Legis_Building_2544.pdf">BMA building ordinance</a>. Thai originals control.</li>
+        <li id="src-use"><strong>R3 · Building classes, parking and EIA:</strong> <a href="building-types.md">building-types research</a>; <a href="https://www.onep.go.th/wp-content/uploads/2024/01/2567-01-05-p240-mnre-announcement.pdf">ONEP notification</a>; <a href="https://ratchakitcha.soc.go.th/documents/77555.pdf">2025 EIA amendment</a>.</li>
+        <li id="src-context"><strong>R4 · Context and implementation precedents:</strong> <a href="construction-and-site-data.md">construction and site data</a>; <a href="products/README.md">product research</a>. These distinguish observed product behavior from recommendations and Bangkok legal coverage.</li>
+        <li id="src-site"><strong>R5 · Parcel investigation:</strong> <a href="demo-site-evidence.md">candidate evidence memo</a>; <a href="https://webportal.bangkok.go.th/public/user_files_editor/354/DISTRICT_CPD/2556/1034.pdf">official Suan Luang district map</a>; <a href="https://data.bangkok.go.th/dataset/lup_polygon">LUP_POLYGON metadata</a>. Exact cadastral geometry, containment and road evidence were not recovered.</li>
+        <li id="src-tech"><strong>T1–T4 · Official technical references consulted:</strong> <a href="https://supabase.com/docs/guides/database/extensions/postgis">Supabase PostGIS</a>; <a href="https://supabase.com/docs/guides/database/postgres/row-level-security">Supabase RLS and grants</a>; <a href="https://maplibre.org/maplibre-gl-js/docs/API/interfaces/CustomLayerInterface/">MapLibre custom layers</a>; <a href="https://github.com/JamesLMilner/terra-draw/blob/main/guides/4.MODES.md">Terra Draw editing modes</a> and <a href="https://github.com/JamesLMilner/terra-draw/blob/main/guides/3.ADAPTERS.md">adapters</a>. <a href="https://github.com/bjornharrtell/jsts">JSTS</a> and <a href="https://github.com/proj4js/proj4js">proj4js</a> are proposed dependencies; pin versions and validate interoperability during the geometry spike.</li>
+      </ol>
+    </details>
+    <p class="footnote">This is an implementation design grounded in the current research and the user's confirmed decisions. It does not claim that the application, legal certification, surveyed demo parcel or performance benchmarks already exist. It is supporting design material, separate from the assignment's candidate-authored submission one-pager. Self-contained HTML; no external scripts, fonts or network requests are required to read it. Relative research links work alongside this workspace's research files.</p>
+  </footer>
+</main>
+<script>
+(() => {
+  const ids = ['mindset', 'principle', 'data', 'architecture'];
+  const tabs = ids.map(id => document.getElementById('tab-' + id));
+  const allButton = document.getElementById('view-all');
+  let all = false;
+  const show = (id, focus = false) => {
+    all = false;
+    ids.forEach((key, i) => {
+      document.getElementById(key).hidden = key !== id;
+      tabs[i].setAttribute('aria-selected', String(key === id));
+      tabs[i].tabIndex = key === id ? 0 : -1;
+    });
+    allButton.textContent = 'Read all sections';
+    if (focus) document.getElementById('tab-' + id).focus();
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => show(ids[index]));
+    tab.addEventListener('keydown', event => {
+      let target = index;
+      if (event.key === 'ArrowRight') target = (index + 1) % ids.length;
+      else if (event.key === 'ArrowLeft') target = (index + ids.length - 1) % ids.length;
+      else if (event.key === 'Home') target = 0;
+      else if (event.key === 'End') target = ids.length - 1;
+      else return;
+      event.preventDefault(); show(ids[target], true);
+    });
+  });
+  allButton.addEventListener('click', () => {
+    if (all) { show('mindset'); return; }
+    all = true;
+    ids.forEach(id => { document.getElementById(id).hidden = false; });
+    tabs.forEach(tab => { tab.setAttribute('aria-selected', 'false'); tab.tabIndex = 0; });
+    allButton.textContent = 'Return to section view';
+  });
+  document.querySelectorAll('[data-next]').forEach(button => button.addEventListener('click', () => {
+    show(button.dataset.next);
+    document.querySelector('.tabs').scrollIntoView({behavior:'smooth', block:'start'});
+  }));
+  document.querySelectorAll('a[href^="#src-"]').forEach(link => link.addEventListener('click', () => {
+    document.querySelector('#sources details').open = true;
+  }));
+  const openForPrint = () => {
+    document.querySelectorAll('details').forEach(d => { d.dataset.printOpen = String(d.open); d.open = true; });
+  };
+  const restoreAfterPrint = () => {
+    document.querySelectorAll('details').forEach(d => { if (d.dataset.printOpen !== undefined) { d.open = d.dataset.printOpen === 'true'; delete d.dataset.printOpen; } });
+  };
+  window.addEventListener('beforeprint', openForPrint);
+  window.addEventListener('afterprint', restoreAfterPrint);
+  document.getElementById('print-doc').addEventListener('click', () => window.print());
+  const footprint = document.getElementById('footprint');
+  const floors = document.getElementById('floors');
+  const format = number => number.toLocaleString('en-US', {maximumFractionDigits:1});
+  const updateExample = () => {
+    const area = Number(footprint.value), count = Number(floors.value);
+    const gfa = area * count, open = 1600 - area, required = Math.max(480, .075 * gfa);
+    document.getElementById('footprint-value').textContent = format(area);
+    document.getElementById('floors-value').textContent = String(count);
+    document.getElementById('gfa-value').textContent = format(gfa);
+    document.getElementById('open-value').textContent = format(open);
+    document.getElementById('planting-value').textContent = format(open * .5);
+    document.getElementById('far-bar').style.width = Math.min(100, gfa / 6400 * 100) + '%';
+    document.getElementById('open-bar').style.width = open / 1600 * 100 + '%';
+    document.getElementById('far-label').textContent = format(gfa) + ' / 6,400';
+    document.getElementById('open-label').textContent = format(open) + (open >= required ? ' ≥ ' : ' < ') + format(required);
+    const failures = [];
+    if (gfa > 6400) failures.push('FAR exceeded by ' + format(gfa - 6400) + ' m²');
+    if (open < required) failures.push('open area short by ' + format(required - open) + ' m²');
+    document.getElementById('sim-status').textContent = failures.length
+      ? failures.join('; ') + '. This is an arithmetic failure under the stated assumptions.'
+      : 'The FAR and open-area arithmetic passes. Other checks remain unevaluated.';
+  };
+  footprint.addEventListener('input', updateExample);
+  floors.addEventListener('input', updateExample);
+  updateExample();
+})();
+</script>
+</body>
+</html>

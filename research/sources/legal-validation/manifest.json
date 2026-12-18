@@ -1,0 +1,117 @@
+{
+  "retrieved": "2026-12-18",
+  "sources": [
+    {
+      "id": "bma-ordinance-2544",
+      "url": "https://webportal.bangkok.go.th/public/user_files_editor/75/basic_info/Laws/03_Yota/Legis_Building_2544.pdf",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "id": "bangkok-plan-2556",
+      "url": "https://webportal.bangkok.go.th/public/user_files_editor/76/law/y10.pdf",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "id": "planning-act-2562",
+      "url": "https://www.dpt.go.th/dpt_law_download/law-2562.pdf",
+      "error": "Remote end closed connection without response"
+    },
+    {
+      "id": "mr33-asa-through69",
+      "url": "https://download.asa.or.th/03media/04law/cba/mr/mr35-33-upd69.pdf",
+      "path": "research/sources/legal-validation/mr33-asa-through69.pdf",
+      "bytes": 192696,
+      "sha256": "2eba308ef7a92b745eb2c753ccdfb2ed32b2083f27da027786454cb103c7d47b"
+    },
+    {
+      "id": "mr55-oic",
+      "url": "https://infocenter.oic.go.th/FILEWEB/CABINFOCENTER71/DRAWER055/GENERAL/DATA0000/00000019.PDF",
+      "path": "research/sources/legal-validation/mr55-oic.pdf",
+      "bytes": 213234,
+      "sha256": "541849f70b5c85d9849d50dae28405dde30549894bc998a0ff5d4438c50f888b"
+    },
+    {
+      "id": "bma-ordinance-2544-asa",
+      "url": "https://download.asa.or.th/03media/04law/cba/bb/bb44-03.pdf",
+      "path": "research/sources/legal-validation/bma-ordinance-2544-asa.pdf",
+      "bytes": 318295,
+      "sha256": "00c093149488d5c36e9c772a3d22342d20f7caa2af9aa4a44505c4007cb46df5"
+    },
+    {
+      "id": "bma-repeal-2566",
+      "url": "https://download.asa.or.th/03media/04law/cba/bb/bb66.pdf",
+      "path": "research/sources/legal-validation/bma-repeal-2566.pdf",
+      "bytes": 72379,
+      "sha256": "9949bbeea9dbaa6a2a40b504156ba5a1e51644ff525809ee5ad9397d521de5ea"
+    },
+    {
+      "id": "mr55-asa-through68",
+      "url": "https://download.asa.or.th/03media/04law/cba/mr/mr43-55-upd68(bm).pdf",
+      "path": "research/sources/legal-validation/mr55-asa-through68.pdf",
+      "bytes": 182925,
+      "sha256": "0ad89f2d5527339bd911ef67d16a68c88270ccec3f5810ff9cea524c467f8ddb"
+    },
+    {
+      "id": "planning-act-2558-senate",
+      "url": "https://web.senate.go.th/bill/bk_data/121-6.PDF",
+      "path": "research/sources/legal-validation/planning-act-2558-senate.pdf",
+      "bytes": 93514,
+      "sha256": "6ad7dc83a87042447f1d0766752fa3750ab711b076f5fa6e1c96b7602fcd1f19"
+    },
+    {
+      "id": "planning-act-2562-bma",
+      "url": "https://gov.bangkok.go.th/Uploads/legal/374e98bd94ee47ca9485cd49b36e51bc/da385b9a0a614c8e9efc9fa303717b20/2c5c29ccb5784aca82d11b6c67393d31.pdf",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "id": "bangkok-plan-2556-asa",
+      "url": "https://download.asa.or.th/03media/04law/cpa/mr56-bma.pdf",
+      "path": "research/sources/legal-validation/bangkok-plan-2556-asa.pdf",
+      "bytes": 636626,
+      "sha256": "2c7d597c97aed67c4ef82d500ad06a4997a278b7ea695d8d4bf1a7166d89e56d"
+    },
+    {
+      "id": "bangkok-plan-amendment-2569-asa",
+      "url": "https://download.asa.or.th/03media/04law/cpa/bb69-bma.pdf",
+      "path": "research/sources/legal-validation/bangkok-plan-amendment-2569-asa.pdf",
+      "bytes": 101003,
+      "sha256": "843e7c901bd61fb9c4123c7331e7926fac2297485898de8abab1b0abc8c23c1c",
+      "note": "ASA mirror; SHA256 matches directly downloaded Royal Gazette copy."
+    },
+    {
+      "id": "planning-act-2562-asa",
+      "url": "https://download.asa.or.th/03media/04law/cpa/cpa62.pdf",
+      "path": "research/sources/legal-validation/planning-act-2562-asa.pdf",
+      "bytes": 354533,
+      "sha256": "10d509630f7a9d53033ab54a48deec72dff1de7fe11c4baa65a030deaaed2594"
+    },
+    {
+      "id": "building-control-act-asa",
+      "url": "https://download.asa.or.th/03media/04law/cba/cba22-upd60.pdf",
+      "path": "research/sources/legal-validation/building-control-act-asa.pdf",
+      "bytes": 287344,
+      "sha256": "38282dd04585926cddea453068dd9a0ff5c97fbd823deefec8130c4120f90946"
+    },
+    {
+      "id": "eia-2566-onep",
+      "url": "https://www.onep.go.th/wp-content/uploads/2024/01/2567-01-05-p240-mnre-announcement.pdf",
+      "path": "research/sources/legal-validation/eia-2566-onep.pdf",
+      "bytes": 282010,
+      "sha256": "f2deaa2c74a5231e9dec4820d042a484abbb97d49ffcf8e9ae81017f22798585"
+    },
+    {
+      "id": "bangkok-plan-amendment-2569-gazette",
+      "url": "https://ratchakitcha.soc.go.th/documents/108120.pdf",
+      "path": "research/sources/legal-validation/bangkok-plan-amendment-2569-gazette.pdf",
+      "bytes": 101003,
+      "sha256": "843e7c901bd61fb9c4123c7331e7926fac2297485898de8abab1b0abc8c23c1c"
+    },
+    {
+      "id": "eia-amendment-2568-gazette",
+      "url": "https://ratchakitcha.soc.go.th/documents/77555.pdf",
+      "path": "research/sources/legal-validation/eia-amendment-2568-gazette.pdf",
+      "bytes": 72445,
+      "sha256": "1210bce18db75e27e2d32e0ab8925f0b8fb7b743ff9287bf02d97ff721ef7b8d"
+    }
+  ]
+}
