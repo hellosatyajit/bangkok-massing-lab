@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {area,evaluate,generate,inset,toLngLat,toMeters,validatePlot,type Point} from './engine';
+import {area,displayArea,evaluate,generate,inset,toLngLat,toMeters,validatePlot,type Point} from './engine';
 
 const origin:Point=[100.6374,13.7453];
 const metric=(points:Point[]):Point[]=>{
@@ -7,8 +7,29 @@ const metric=(points:Point[]):Point[]=>{
   return points.map(([dx,dy])=>toLngLat([x+dx,y+dy]));
 };
 describe('parcel and massing',()=>{
+  it('does not round a strict-scope pass up to its excluded threshold',()=>{
+    expect(displayArea(9999.52)).toBe('<10,000');
+    expect(displayArea(10000)).toBe('10,000');
+    const plot=metric([[0,0],[100,0],[100,100],[0,100]]);
+    const side=Math.sqrt(9999.6/4);
+    const option={name:'Near threshold',footprint:metric([[10,10],[10+side,10],[10+side,10+side],[10,10+side]]),floors:4,floorHeight:3.2};
+    const gross=area(option.footprint)*option.floors;
+    expect(gross).toBeGreaterThan(9999.5);
+    expect(gross).toBeLessThan(10000);
+    expect(evaluate(plot,option,'residential',0).find(c=>c.name==='FAR 4:1')?.value).toMatch(/^<10,000/);
+  });
   it('rejects a crossing plot',()=>{
     expect(validatePlot(metric([[0,0],[30,30],[0,30],[30,0]]))).toMatch(/cross/);
+  });
+  it('rejects a repeated corner that creates a zero-length edge',()=>{
+    expect(validatePlot(metric([[0,0],[40,0],[40,0],[40,40],[0,40]]))).toMatch(/zero length/);
+  });
+  it('rejects a plot with overlapping non-adjacent edges',()=>{
+    expect(validatePlot(metric([[0,0],[40,0],[40,40],[0,40],[0,20],[20,20],[20,0],[10,0],[10,10],[0,10]]))).toMatch(/cross or touch/);
+  });
+  it('rejects adjacent backtracking while accepting a straight-through corner',()=>{
+    expect(validatePlot(metric([[0,0],[40,0],[20,0],[40,40],[0,40]]))).toMatch(/overlap/);
+    expect(validatePlot(metric([[0,0],[20,0],[40,0],[40,40],[0,40]]))).toBeNull();
   });
   it('measures a concave plot and keeps generated concepts within the inset',()=>{
     const plot=metric([[0,0],[45,0],[45,20],[25,20],[25,40],[0,40]]);
@@ -20,9 +41,41 @@ describe('parcel and massing',()=>{
     expect(area(options[1].footprint)).toBeLessThan(area(options[0].footprint));
     for(const option of options) {
       const checks=evaluate(plot,option,'residential',3);
-      expect(checks.find(c=>c.name==='Inset envelope')?.state).toBe('pass');
+      expect(['Inset envelope','R5 open space','Residential ground open'].map(name=>checks.find(c=>c.name===name)?.state)).toEqual(['conditional','conditional','conditional']);
       expect(checks.find(c=>c.name==='FAR 4:1')?.state).toBe('pass');
       expect(checks.find(c=>c.name==='Road and zoning evidence')?.state).toBe('conditional');
+    }
+  });
+  it('keeps the valid wider concept when a small plot makes the narrower footprint too small',()=>{
+    const plot=metric([[0,0],[8,0],[8,8],[0,8]]);
+    const options=generate(plot,0);
+    expect(options).toHaveLength(1);
+    expect(options[0].name).toBe('Wider · lower');
+    expect(validatePlot(options[0].footprint)).toBeNull();
+    expect(area(options[0].footprint)*0.72**2).toBeLessThan(30);
+  });
+  it('caps generated concepts on larger plots to the gross and residential ground budgets',()=>{
+    for(const side of [55,100]) {
+      const plot=metric([[0,0],[side,0],[side,side],[0,side]]);
+      const site=area(plot);
+      expect(validatePlot(plot)).toBeNull();
+      const options=generate(plot,0);
+      expect(options).toHaveLength(2);
+      expect(area(options[0].footprint)).toBeCloseTo(Math.min(0.7*site,10000/4),0);
+      expect(area(options[1].footprint)).toBeLessThan(area(options[0].footprint));
+      for(const option of options) {
+        const plate=area(option.footprint), gross=plate*option.floors, ground=site-plate;
+        expect(validatePlot(option.footprint)).toBeNull();
+        expect(gross).toBeLessThanOrEqual(4*site);
+        expect(gross).toBeLessThan(10000);
+        expect(ground).toBeGreaterThanOrEqual(0.3*site);
+        expect(ground).toBeGreaterThanOrEqual(0.075*gross);
+        const checks=evaluate(plot,option,'residential',0);
+        expect(checks.find(c=>c.name==='FAR 4:1')?.state).toBe('pass');
+        expect(checks.find(c=>c.name==='Supported gross area')?.state).toBe('pass');
+        expect(checks.find(c=>c.name==='R5 open space')?.state).toBe('conditional');
+        expect(checks.find(c=>c.name==='Residential ground open')?.state).toBe('conditional');
+      }
     }
   });
   it('marks an edited floor count over FAR as failed',()=>{
@@ -30,5 +83,16 @@ describe('parcel and massing',()=>{
     const option=generate(plot,3)[0];
     option.floors=20;
     expect(evaluate(plot,option,'residential',3).find(c=>c.name==='FAR 4:1')?.state).toBe('fail');
+  });
+  it('flags the BMA large-building gross-area or combined height threshold',()=>{
+    const plot=metric([[0,0],[100,0],[100,100],[0,100]]);
+    const footprint=metric([[10,10],[30,10],[30,40],[10,40]]);
+    const largeBuilding=(floors:number,floorHeight:number)=>evaluate(plot,{name:'Threshold concept',footprint,floors,floorHeight},'residential',0)
+      .find(c=>c.name==='BMA large building');
+    expect(largeBuilding(4,3)?.value).toBe('Triggered'); // 2,400 m² below 15 m
+    expect(largeBuilding(2,7.5)?.value).toBe('Triggered'); // 1,200 m² at 15 m
+    expect(largeBuilding(2,7.45)).toMatchObject({value:'Not triggered',state:'conditional'});
+    expect(largeBuilding(1,15)?.value).toBe('Not triggered'); // 600 m² at 15 m
+    expect(largeBuilding(2,7.5)?.detail).toMatch(/requirements remain unchecked/);
   });
 });
