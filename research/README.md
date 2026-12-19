@@ -12,6 +12,7 @@ The assignment explicitly allows one zone. **Confirmed by the user on 18 Decembe
 
 | File | Contents |
 |---|---|
+| [Submission readiness](submission-readiness.md) | Five-point checklist: implemented scenario software, external legal evidence, manual real-map verification and publication gates |
 | [System design (HTML)](system-design.html) | Confirmed product decisions; Mindset, First Principle, From Principles to Data and Architecture Assembled; TypeScript/Vercel/Supabase architecture, footprint editing, conditional checks and immutable sharing |
 | [Demo parcel and road evidence](demo-site-evidence.md) | Rama IX Soi 57/2 candidate, seller claims versus official evidence, unresolved cadastral/road/zone gates and context-coverage limitations |
 | [Problem and expected behavior](problem-and-regulatory-geometry.md) | Interpretation of the brief; observable acceptance behavior; Bangkok road/setback/height/open-space provisions; geometry and checklist design |
@@ -37,7 +38,7 @@ The assignment explicitly allows one zone. **Confirmed by the user on 18 Decembe
 
 ## Legal validation added
 
-The [legal-validation memo](legal-validation.md) checks the intended ย.5 rule family against primary legal text and rendered PDF pages. It corrects the planning version, platform-distance reference and height datum, adds road-network and building-level roadside conditions, confirms EIA thresholds, and supplies boundary cases for the future rules evaluator. The [source register](sources/legal-validation/README.md) preserves downloaded PDFs and checksums. This validates the documented source findings; no exact parcel or application implementation has yet been validated.
+The [legal-validation memo](legal-validation.md) checks the intended ย.5 rule family against primary legal text and rendered PDF pages. It corrects the planning version, platform-distance reference and height datum, adds road-network and building-level roadside conditions, confirms EIA thresholds, and supplies boundary cases for the rules evaluator. The [source register](sources/legal-validation/README.md) preserves downloaded PDFs and checksums. This validates the documented source findings; no exact parcel has been validated. The app now has a scenario evaluator, editable concepts, separate measured OSR/BMA inputs, source metadata bound to inputs, per-rule citations and JSON export. Implementation does not authenticate the recorded sources or settle the unresolved legal geometry; see the [current readiness record](submission-readiness.md).
 
 ## Product research added
 
@@ -70,3 +71,9 @@ These are recommendations, not additional company requirements:
 | Site data coverage and rights | A public demo needs both recognizable context and a legitimate data source | Neighborhood sample, attribution/license, source dates and height provenance |
 
 Exa search hit a free-MCP rate limit during follow-up research; known-source Exa fetch continued working. The source notes distinguish fetched primary law, academic case evidence, summary tables, and remaining uncertainties. No exact parcel, complete citywide law engine, structural design or permit compliance has been claimed.
+
+## Implementation and source-access follow-up, 19 December 2026
+
+The original research above was prepared on 18 December. The current implementation evaluates assumption-based numerical checks and displays unsupported legal checks explicitly. Mixed-size residential parking remains conditional unless its full schedule is established; known shortfalls still fail. Field metadata can be missing, assumed, incomplete, stale or source-recorded; source-recorded is not authenticated.
+
+The official Suan Luang district map text was accessible in the follow-up, but direct PDF retrieval returned HTTP 403. The official zoning catalog metadata was accessible; no geometry payload or license was verified. No certified parcel, road, platform or site-design records were obtained. Live visible map-context reporting does not resolve those evidence gaps or prove complete neighborhood coverage.

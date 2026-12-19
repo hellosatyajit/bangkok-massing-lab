@@ -1,6 +1,6 @@
 # Bangkok legal validation for the proposed ย.5 product
 
-Reviewed 18 December 2026. Scope: the proposed collective-residential and ordinary-office massing tool in one **ย.5** area. This is a source-validation and implementation memo, not a site-specific legal opinion or permit approval. No exact ย.5-N polygon, title parcel, public-road record or platform geometry has been verified. No application rules engine exists in this workspace yet.
+Reviewed 18 December 2026. Scope: the proposed collective-residential and ordinary-office massing tool in one **ย.5** area. This is a source-validation and implementation memo, not a site-specific legal opinion or permit approval. No exact ย.5-N polygon, title parcel, public-road record or platform geometry has been verified. Implementation follow-up, 19 December 2026: a scenario rules engine now exists in this workspace. Its results depend on entered assumptions and measured quantities; no legal site verdict or authentication of evidence is claimed.
 
 The review found a **previously missed, enacted 2026 plan amendment**, a more precise station-distance reference, and building/access conditions that would otherwise produce false passes. It confirms the proposed ย.5 FAR/OSR numbers, while narrowing what the product can accurately claim.
 
@@ -87,7 +87,7 @@ Counts, stalls, circulation, entry location and legal road access are separate c
 
 ## 5. Implementation validation cases
 
-These are expected outcomes for future independent evaluator tests, not evidence of an implemented or tested app. They assume the stated legal definitions and other applicability facts are established.
+These are expected outcomes for independent evaluator tests. The scenario engine now implements a bounded subset; this historical table is not a test-run report or evidence that every legal case is implemented. They assume the stated legal definitions and other applicability facts are established.
 
 | Input / change | Expected result |
 |---|---|
@@ -107,14 +107,24 @@ These are expected outcomes for future independent evaluator tests, not evidence
 
 ## 6. What remains before calling a demo accurate
 
-1. Select one exact ย.5-N area and real parcel; reconcile official map, legal boundary descriptions, overlays and title/existing-development facts.
+1. For any site-specific accuracy claim, establish the user-selected parcel and exact ย.5-N containment; reconcile official map, legal boundary descriptions, overlays and title/existing-development facts. A fixed team-selected demo parcel is not required.
 2. Obtain or explicitly label verified assumptions for public-road status, legal ROW, frontage, planned widening and continuous access. Choose a site that does not depend on a disputed station or road exception if possible.
 3. Resolve applicable BMA/MR55 exceptions and area/open-space definitions for the supported two uses. Have the relevant district building authority or qualified Thai architect/legal reviewer settle the identified interpretive questions before representing them as definitive rules.
 4. Specify separate height/area measurements, source version, clause, effective date and input provenance for each rule. Use **pass, fail, needs verification, not applicable, outside supported scope**.
-5. Implement and independently evaluate both concepts against the supported rules; preserve unsupported parking/fire/EIA/site checks visibly. A model's successful generation is not a legal validation result.
+5. Independently verify the implemented scenario evaluator and both concepts against the supported rules; preserve unsupported parking/fire/EIA/site checks visibly. A model's successful generation is not a legal validation result.
 
-The source-level review is complete for the findings documented here. Parcel validation, a comprehensive current-law opinion, detailed design checks and application implementation remain separate work.
+The source-level review is complete for the findings documented here. Parcel validation, a comprehensive current-law opinion, detailed design checks and implementation verification remain separate work.
 
 ## Evidence register
 
 See [saved sources and visual-check record](sources/legal-validation/README.md) and [download manifest](sources/legal-validation/manifest.json) for official versus mirror origins, exact URLs, retrieval date, byte counts and SHA256 hashes. Critical PDF pages were rendered and read visually to check OCR, Thai numerals and operators. Retrieval failures are retained rather than represented as successful primary-source downloads.
+
+## Implementation follow-up, 19 December 2026
+
+The active scenario evaluator accepts separate measured OSR and BMA open areas, validates them against the available unbuilt ground, and uses them ahead of an explicitly declared residual-ground assumption. Planting uses actual qualifying OSR area. It keeps office operating area, parking working-room area and EIA usable area separate. Mixed-size residential parking has a known-minimum screen but remains conditional when the full schedule is unresolved; an established shortfall is still a failure.
+
+Per-rule citations identify the legal instrument or a nonlegal study method. Field evidence records issuer, reference, date, URL and notes bound to current scenario values. A changed input makes its prior record stale. A complete record is **source-recorded, not authenticated**; saving metadata cannot turn an unsupported geometry check into a verified result. The JSON export is a review snapshot, not a permit certificate.
+
+Roadside setbacks/height, openings/boundary clearances, fire/building access, parking layout and complete road access remain explicitly unevaluated legal geometry. The [readiness checklist](submission-readiness.md) gives the exact records needed for each row. An assumed inset, repeated floor plates and one height value do not implement those controls.
+
+Today's source-access follow-up recovered official Suan Luang district-map text and official zoning catalog metadata. Direct district-PDF access returned HTTP 403; neither a zoning geometry payload nor its license was verified. No certified site records were obtained. These retrieval outcomes preserve the original legal and parcel caveats.

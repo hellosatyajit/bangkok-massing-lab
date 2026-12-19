@@ -1,0 +1,13 @@
+.evidence-panel { font-size: 11px; }
+.evidence-panel label { margin-top: 10px; }
+.evidence-panel input, .evidence-panel select, .evidence-panel textarea { width: 100%; font: inherit; padding: 8px; margin-top: 5px; border: 1px solid #d8e1d8; border-radius: 6px; background: #fff; color: #1e302d; }
+.evidence-panel textarea { resize: vertical; min-height: 55px; }
+.evidence-panel .evidence-value { line-height: 1.5; overflow-wrap: anywhere; margin: 10px 0 7px; }
+.evidence-panel #evidence-status { padding: 9px; line-height: 1.5; border-radius: 6px; background: #eaf0e7; margin: 7px 0; }
+.evidence-panel #evidence-status[data-state=stale], .evidence-panel #evidence-status[data-state=incomplete] { background: #fff0d8; color: #73501e; }
+.evidence-panel #evidence-feedback { padding: 9px; line-height: 1.5; background: #fff0e9; color: #963e26; border-radius: 6px; }
+.evidence-panel .evidence-actions { display: flex; gap: 8px; margin-top: 12px; }
+.evidence-panel button { border: 1px solid #b9cec1; border-radius: 6px; padding: 8px 10px; font: inherit; background: white; color: #33574b; }
+.evidence-panel #evidence-save { background: #145c4e; border-color: #145c4e; color: white; }
+.evidence-panel button:disabled { opacity: .5; cursor: default; }
+.evidence-panel :is(input, select, textarea, button):focus-visible { outline: 2px solid #28745e; outline-offset: 2px; }

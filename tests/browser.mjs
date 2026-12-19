@@ -30,6 +30,7 @@ try {
     window.envelopeCoordinates = [];
     source.prototype.setData = function (data) {
       if (this.id === 'envelope') {
+        window.studyMap = this.map;
         window.envelopeCoordinates.push(data.features.map(feature => feature.geometry.coordinates));
       }
       return setData.call(this, data);
@@ -58,6 +59,29 @@ try {
     slider.dispatchEvent(new Event('input', { bubbles: true }));
   }, width);
   const check = name => page.locator('#checks .check').filter({ has: page.getByText(name, { exact: true }) });
+  const setProgram = async (field, value) => {
+    const input = page.locator(`[data-program="${field}"]`);
+    await input.fill(String(value));
+    await input.dispatchEvent('change');
+  };
+  await page.locator('#context-status').getByText(/0 building features.*0 road features.*missing context/).waitFor();
+  assert.match(await page.locator('#context-status').innerText(), /Tile heights unverified/);
+  await page.evaluate(() => window.studyMap.fire('error', {
+    error: new Error('Transient tile failure'), sourceId: 'openmaptiles', tile: { tileID: { key: 'tile-A' } },
+  }));
+  await page.locator('#context-status').getByText(/some map resources failed/).waitFor();
+  assert.match(await page.locator('#context-status').innerText(), /0 building features.*0 road features/,
+    'A resource error must preserve observable partial coverage');
+  await page.evaluate(() => window.studyMap.fire('sourcedata', {
+    sourceId: 'openmaptiles', tile: { state: 'loaded', tileID: { key: 'tile-B' } },
+  }));
+  assert.match(await page.locator('#context-status').innerText(), /resources failed/,
+    'An unrelated successful tile must not hide the unresolved failed tile');
+  await page.evaluate(() => window.studyMap.fire('sourcedata', {
+    sourceId: 'openmaptiles', tile: { state: 'loaded', tileID: { key: 'tile-A' } },
+  }));
+  assert.doesNotMatch(await page.locator('#context-status').innerText(), /resources failed|error \/ unavailable/,
+    'A subsequent successful vector tile event must restore coverage reporting');
   await check('Scenario envelope').getByText('Scenario pass', { exact: true }).waitFor();
   await check('Legal site evidence').getByText('Needs verification', { exact: true }).waitFor();
   await check('R5 open space').getByText('Needs verification', { exact: true }).waitFor();
@@ -68,6 +92,125 @@ try {
   await page.locator('#frontage').selectOption('1');
   const changedEnvelope = await page.evaluate(() => window.envelopeCoordinates.at(-1));
   assert.notDeepEqual(changedEnvelope, initialEnvelope, 'Frontage selection should change envelope source coordinates');
+
+  await setProgram('osrOpenArea', 0);
+  await check('R5 open space').getByText('Fail', { exact: true }).waitFor();
+  await check('BMA ground open').getByText('Needs verification', { exact: true }).waitFor();
+  const osrValue = await check('R5 open space').locator('strong').innerText();
+  await setProgram('bmaOpenArea', 1);
+  await check('BMA ground open').getByText('Fail', { exact: true }).waitFor();
+  assert.equal(await check('R5 open space').locator('strong').innerText(), osrValue,
+    'Measured BMA area must not replace the independently measured OSR area');
+  await setProgram('osrOpenArea', 1e12);
+  await check('Ground area inputs').getByText('Fail', { exact: true }).waitFor();
+  await check('R5 open space').getByText('Needs verification', { exact: true }).waitFor();
+  await check('BMA ground open').getByText('Fail', { exact: true }).waitFor();
+  await setProgram('osrOpenArea', 0);
+  await setProgram('bmaOpenArea', 1e12);
+  await check('BMA ground open').getByText('Needs verification', { exact: true }).waitFor();
+  await check('R5 open space').getByText('Fail', { exact: true }).waitFor();
+  await setProgram('bmaOpenArea', 1);
+
+  await page.locator('#open-ground').check();
+  await setProgram('osrOpenArea', '1e309');
+  await check('Program inputs').getByText('Fail', { exact: true }).waitFor();
+  await check('R5 open space').getByText('Needs verification', { exact: true }).waitFor();
+  assert.equal((await savedState()).options[0].program.osrOpenArea, 'invalid',
+    'Browser badInput must remain distinct from intentionally blank input');
+  await page.reload();
+  await page.locator('[data-program="osrOpenArea"][aria-invalid="true"]').waitFor();
+  await check('R5 open space').getByText('Needs verification', { exact: true }).waitFor();
+  await page.locator('[data-clear-program="osrOpenArea"]').click();
+  assert.equal((await savedState()).options[0].program.osrOpenArea, null);
+  await setProgram('osrOpenArea', -1);
+  await check('Program inputs').getByText('Fail', { exact: true }).waitFor();
+  await check('R5 open space').getByText('Needs verification', { exact: true }).waitFor();
+  await page.reload();
+  assert.equal(await page.locator('[data-program="osrOpenArea"]').inputValue(), '-1',
+    'Invalid negative measurements must survive reload instead of enabling residual fallback');
+  await check('R5 open space').getByText('Needs verification', { exact: true }).waitFor();
+  await setProgram('osrOpenArea', 0);
+  await setProgram('residentialUnits', 79.9);
+  await setProgram('usableArea', 100);
+  await check('Program inputs').getByText('Fail', { exact: true }).waitFor();
+  await check('Residential EIA trigger').getByText('Needs verification', { exact: true }).waitFor();
+  await page.reload();
+  assert.equal(await page.locator('[data-program="residentialUnits"]').inputValue(), '79.9',
+    'Fractional unit counts must remain invalid instead of rounding below a threshold');
+  await check('Residential EIA trigger').getByText('Needs verification', { exact: true }).waitFor();
+  await setProgram('residentialUnits', '');
+  await setProgram('usableArea', '');
+  await page.locator('#open-ground').uncheck();
+
+  const osrField = await page.locator('#evidence-field option').filter({ hasText: 'Measured qualifying OSR open area' }).getAttribute('value');
+  assert(osrField, 'The evidence editor must expose the measured OSR input');
+  await page.locator('#evidence-field').selectOption(osrField);
+  await page.locator('#evidence-kind').selectOption('professional-survey-design');
+  await page.locator('#evidence-save').click();
+  await page.locator('#evidence-feedback').getByText(/Enter an issuer or author/).waitFor();
+  assert.equal((await savedState()).evidence[osrField], undefined,
+    'Incomplete source metadata must not be saved');
+  const sourceMetadata = {
+    issuer: 'Browser regression surveyor', reference: 'PLAN-42', date: '2026-01-15',
+    url: 'https://example.com/survey/42', notes: 'Measured qualifying ground area from plan.',
+  };
+  for (const [field, value] of Object.entries(sourceMetadata)) {
+    await page.locator(`#evidence-${field}`).fill(value);
+  }
+  await page.locator('#evidence-save').click();
+  await page.locator('#evidence-status[data-state="source-recorded"]').waitFor();
+  const sourceRecord = (await savedState()).evidence[osrField];
+  for (const [field, value] of Object.entries(sourceMetadata)) assert.equal(sourceRecord[field], value);
+  assert(sourceRecord.binding, 'The source record must bind to the current input');
+  await page.reload();
+  await page.locator('#evidence-field').selectOption(osrField);
+  await page.locator('#evidence-status[data-state="source-recorded"]').waitFor();
+  for (const [field, value] of Object.entries(sourceMetadata)) {
+    assert.equal(await page.locator(`#evidence-${field}`).inputValue(), value,
+      `${field} metadata must survive a reload`);
+  }
+  await setProgram('osrOpenArea', 1);
+  await page.locator('#evidence-status[data-state="stale"]').waitFor();
+  assert.deepEqual((await savedState()).evidence[osrField], sourceRecord,
+    'Changing a bound input must preserve the original record as stale');
+
+  await page.locator('#evidence-field').selectOption('site:roadWidth');
+  await page.locator('#evidence-kind').selectOption('user-assumed');
+  await page.locator('#evidence-save').click();
+  await page.locator('#evidence-status[data-state="assumed"]').waitFor();
+  for (const name of ['Legal site evidence', 'Roadside setbacks and height',
+    'Openings and boundary clearances', 'Fire and building access']) {
+    await check(name).getByText('Needs verification', { exact: true }).waitFor();
+  }
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export study', exact: true }).click();
+  const download = await downloadPromise;
+  assert.match(download.suggestedFilename(), /^bangkok-massing-study-.*\.json$/);
+  const stream = await download.createReadStream();
+  assert(stream, 'Study export must create a readable JSON download');
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const report = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  assert.equal(report.concepts.length, 2, 'The export must contain both concepts');
+  assert.equal(report.studyMethod.document, 'research/pass-fail-evidence-spec.md');
+  assert.match(report.studyMethod.text, /What a result means/,
+    'The exported methodology must remain readable without resolving deployed asset URLs');
+  assert.deepEqual(report.evidence[osrField], sourceRecord);
+  assert.equal(report.evidence['site:roadWidth'].kind, 'user-assumed');
+  assert(report.sources.length > 0 && report.sources.every(source => source.label && source.url) &&
+    report.sources.every(source => /^https?:\/\//.test(source.url)),
+    'Exported studies must include absolute legal and study-method source references');
+  for (const concept of report.concepts) {
+    assert(concept.checks.length > 0 && concept.checks.every(check => check.source?.url));
+    assert.equal(concept.checks.find(check => check.name === 'Legal site evidence').state, 'conditional');
+  }
+  assert(report.limits.some(limit => /no legal approval/i.test(limit)));
+  assert(report.limits.some(limit => /tile heights.*unverified/i.test(limit)));
+  await page.locator('#evidence-remove').click();
+  await page.locator('#evidence-status[data-state="missing"]').waitFor();
+  assert.equal((await savedState()).evidence['site:roadWidth'], undefined);
+  await setProgram('osrOpenArea', '');
+  await setProgram('bmaOpenArea', '');
 
   await page.locator('#open-ground').check();
   await check('R5 open space').locator('.dot.pass, .dot.fail').waitFor();

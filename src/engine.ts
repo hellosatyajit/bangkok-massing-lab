@@ -4,14 +4,17 @@ import proj4 from 'proj4';
 export type Point = [number, number];
 export type Use = 'residential' | 'office';
 export type EvidenceChoice = 'yes' | 'no' | 'unknown';
+export type Quantity = number | null | 'invalid';
 export type Program = {
-  plantingArea: number | null;
-  officeOperatingArea: number | null;
-  officeWorkArea: number | null;
-  residentialUnits: number | null;
-  largeUnits: number | null;
-  usableArea: number | null;
-  parkingSpaces: number | null;
+  osrOpenArea?: Quantity;
+  bmaOpenArea?: Quantity;
+  plantingArea: Quantity;
+  officeOperatingArea: Quantity;
+  officeWorkArea: Quantity;
+  residentialUnits: Quantity;
+  largeUnits: Quantity;
+  usableArea: Quantity;
+  parkingSpaces: Quantity;
 };
 export type Scenario = {
   frontageEdge: number;
@@ -24,7 +27,7 @@ export type Scenario = {
 };
 export type Option = { name: string; footprint: Point[]; floors: number; floorHeight: number; program?: Program };
 export type Check = { name: string; value: string; state: 'pass' | 'fail' | 'conditional' | 'na' | 'scope'; detail: string };
-export const emptyProgram = (): Program => ({plantingArea:null,officeOperatingArea:null,officeWorkArea:null,residentialUnits:null,largeUnits:null,usableArea:null,parkingSpaces:null});
+export const emptyProgram = (): Program => ({osrOpenArea:null,bmaOpenArea:null,plantingArea:null,officeOperatingArea:null,officeWorkArea:null,residentialUnits:null,largeUnits:null,usableArea:null,parkingSpaces:null});
 const utm = '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
 export const toMeters = (p: Point): Point => proj4('EPSG:4326', utm, p) as Point;
 export const toLngLat = (p: Point): Point => proj4(utm, 'EPSG:4326', p) as Point;
@@ -192,33 +195,65 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
   const validFootprint=!validatePlot(option.footprint);
   const envelopes=edgeEnvelope(plot,scenario);
   const inside=validFootprint&&envelopes.some(p=>turf.booleanWithin(polygon(option.footprint),polygon(p)));
-  const withinPlot=validFootprint&&turf.booleanWithin(polygon(option.footprint),polygon(plot));
-  const open=scenario.openGround&&withinPlot?Math.max(0,site-plate):null;
-  const known=(n:number|null):n is number=>n!==null&&Number.isFinite(n)&&n>=0;
+  const withinPlot=validFootprint&&!validatePlot(plot)&&turf.booleanWithin(polygon(option.footprint),polygon(plot));
+  const known=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
+  const invalidFields=new Set<keyof Program>();
+  const inputErrors:string[]=[];
+  const invalid=(fields:(keyof Program)[],message:string)=>{
+    fields.forEach(field=>invalidFields.add(field));
+    inputErrors.push(message);
+  };
+  for(const [field,value] of Object.entries(program)) if(value!=null&&!known(value))
+    invalid([field as keyof Program],`${field} must be finite and nonnegative.`);
+  for(const field of ['residentialUnits','largeUnits','parkingSpaces'] as const)
+    if(known(program[field])&&!Number.isInteger(program[field])) invalid([field],`${field} must be a whole number.`);
+  if(known(program.largeUnits)&&known(program.residentialUnits)&&program.largeUnits>program.residentialUnits)
+    invalid(['largeUnits','residentialUnits'],'Units ≥60 m² cannot exceed total residential units.');
+  for(const field of ['officeOperatingArea','officeWorkArea','usableArea'] as const)
+    if(known(program[field])&&program[field]>gross) invalid([field],`${field} cannot exceed the shown gross floor area, which counts all areas.`);
+  if(known(program.officeWorkArea)&&known(program.officeOperatingArea)&&program.officeWorkArea>program.officeOperatingArea)
+    invalid(['officeWorkArea','officeOperatingArea'],'Office working-room area cannot exceed explicit office operating area.');
+  if(known(program.largeUnits)&&program.largeUnits*60>gross)
+    invalid(['largeUnits'],'Units ≥60 m² require at least 60 m² each within the shown gross floor area.');
+  const officeInvalid=['officeOperatingArea','officeWorkArea'].some(field=>invalidFields.has(field as keyof Program));
+  const residentialInvalid=['residentialUnits','largeUnits','usableArea'].some(field=>invalidFields.has(field as keyof Program));
+  const parkingInvalid=invalidFields.has('parkingSpaces')||(use==='office'?officeInvalid:residentialInvalid);
+  const residual=withinPlot?Math.max(0,site-plate):null;
+  const validMeasured=(n:Quantity|undefined)=>n==null||residual!==null&&known(n)&&n<=residual;
+  const osrValid=validMeasured(program.osrOpenArea),bmaValid=validMeasured(program.bmaOpenArea);
+  const osrOpen=osrValid?(known(program.osrOpenArea)?program.osrOpenArea:scenario.openGround?residual:null):null;
+  const bmaOpen=bmaValid?(known(program.bmaOpenArea)?program.bmaOpenArea:scenario.openGround?residual:null):null;
   const check=(name:string,ok:boolean,value:string,detail:string):Check=>({name,value,state:ok?'pass':'fail',detail});
   const scopeCheck=(name:string,supported:boolean,value:string,detail:string):Check=>({name,value,state:supported?'pass':'scope',detail});
   const missing=(name:string,value:string,detail:string):Check=>({name,value,state:'conditional',detail});
   const notApplicable=(name:string,detail:string):Check=>({name,value:'—',state:'na',detail});
   const checks:Check[]=[
     check('Footprint geometry',validFootprint,'','Corners must form a simple polygon of at least 30 m².'),
+    check('Program inputs',inputErrors.length===0,inputErrors.length?'Invalid':'Valid supplied inputs',inputErrors.length?inputErrors.join(' '):'Supplied quantities are finite and nonnegative; unit and space counts are integers and supplied areas fit the shown gross floor total. Blank quantities remain unknown.'),
     check('Scenario envelope',inside,`front ${roadInset(scenario.roadWidth).toFixed(1)} · other ${scenario.otherClearance.toFixed(1)} m`,'Pass/Fail uses the selected frontage edge and assumed clearances; legal setbacks and openings still require a survey and classification.'),
     check('FAR 4:1',gross<=4*site,`${displayArea(gross)} / ${Math.round(4*site).toLocaleString()} m²`,'Scenario floor area counts every repeated plate with no exclusions.'),
-    open===null?missing('R5 open space','No valid ground area',withinPlot?'Declare that all residual ground is uncovered and qualifies, or provide a measured ground plan.':'The footprint must be inside the parcel before residual open area can be evaluated.'):
-      check('R5 open space',open>=0.075*gross,`${Math.round(open)} / ${Math.round(0.075*gross)} m²`,'Scenario assumes every square metre outside the footprint qualifies as uncovered open area. This area test is independent of a setback failure.'),
-    open===null?missing('BMA ground open','No ground plan','A ground layout and qualifying area are needed.'):
-      check('BMA ground open',open>=(use==='residential'?0.3:0.1)*site,`${Math.round(open)} / ${Math.round((use==='residential'?0.3:0.1)*site)} m²`,'Residential uses 30% of plot area; the scenario assumes 10% applies to this ordinary office.'),
+    osrOpen===null?missing('R5 open space','No valid ground area',!osrValid?'Correct the measured OSR open area before evaluating this check.':withinPlot?'Declare that all residual ground is uncovered and qualifies, or provide a measured OSR open area.':'A valid footprint must be inside a valid parcel before open area can be evaluated.'):
+      check('R5 open space',osrOpen>=0.075*gross,`${Math.round(osrOpen)} / ${Math.round(0.075*gross)} m²`,program.osrOpenArea!=null?'Uses the measured OSR qualifying open area against 7.5% of gross floor area.':'Scenario assumes every square metre outside the footprint qualifies as uncovered open area. This area test is independent of a setback failure.'),
+    bmaOpen===null?missing('BMA ground open','No ground plan',!bmaValid?'Correct the measured BMA open area before evaluating this check.':'A ground layout and qualifying area are needed.'):
+      check('BMA ground open',bmaOpen>=(use==='residential'?0.3:0.1)*site,`${Math.round(bmaOpen)} / ${Math.round((use==='residential'?0.3:0.1)*site)} m²`,'Residential uses 30% of plot area; the scenario assumes 10% applies to this ordinary office. '+(program.bmaOpenArea!=null?'Uses the measured BMA qualifying open area.':'Uses the declared residual-ground assumption.')),
     scopeCheck('Supported height',height<23,`${height.toFixed(1)} / 23 m`,'At or above 23 m is outside this product’s evaluated scope, not automatically unlawful.'),
     scopeCheck('Supported gross area',gross<10000,`${displayArea(gross)} / 10,000 m²`,'At or above 10,000 m² is outside this product’s evaluated scope, not automatically unlawful.'),
     {name:'BMA large building',value:largeBuilding?'Triggered':'Not triggered',state:'na',detail:'Scenario classification from repeated plates and floor height. Legal area and height definitions need measured plans; a trigger activates additional requirements.'},
-    missing('Legal site evidence','Unverified','Title/survey boundary, R5 containment and overlays, public road status, ROW edges and legal height datum require authoritative records.')
+    missing('Legal site evidence','Unverified','Title/survey boundary, R5 containment and overlays, public road status, ROW edges and legal height datum require authoritative records.'),
+    missing('Roadside setbacks and height','Survey needed','Locate the legal road centerline, both ROW boundaries and opposite road boundary; measure building distance and legal height from the applicable datum. Confirm the road-width setback and road-related height interpretation for this building class.'),
+    missing('Openings and boundary clearances','Elevation plans needed','Locate windows, doors, vents, balconies and blank walls on each elevation; measure their perpendicular distances to surveyed boundaries and confirm height-dependent clearance rules and any adjoining-owner conditions.'),
+    missing('Fire and building access','Access plan needed','Show continuous fire-appliance routes, clear widths and heights, turning areas, building-side access and exits. Confirm requirements for the use and large-building class; being below 23 m does not establish fire-access compliance.')
   ];
+  if(program.osrOpenArea!=null||program.bmaOpenArea!=null) checks.push(
+    check('Ground area inputs',osrValid&&bmaValid,osrValid&&bmaValid?'Valid':'Invalid',
+      'Measured OSR and BMA areas must each be finite, nonnegative and no greater than parcel area minus footprint area, with a valid footprint contained in a valid parcel.'));
   if(use==='office'){
     const measuredOperating=known(program.officeOperatingArea);
-    const operating=measuredOperating?program.officeOperatingArea:scenario.officeAllFloors?gross:null;
+    const operating=known(program.officeOperatingArea)?program.officeOperatingArea:scenario.officeAllFloors?gross:null;
     const operatingLabel=operating===null?'':operating.toLocaleString('en-US',{maximumFractionDigits:measuredOperating?20:1});
     let office:Check;
-    if(operating===null) office=missing('Office use eligibility','Operating area needed','Enter office operating area; it is separate from FAR and parking working-room area.');
-    else if(operating>gross+0.01) office=check('Office use eligibility',false,`${operatingLabel} m²`,'Operating area exceeds the shown floor total; correct the program input.');
+    if(officeInvalid) office=missing('Office use eligibility','Correct program inputs','Correct invalid or inconsistent office areas before evaluating office eligibility.');
+    else if(operating===null) office=missing('Office use eligibility','Operating area needed','Enter office operating area; it is separate from FAR and parking working-room area.');
     else if(operating<=300) office=check('Office use eligibility',true,`${operatingLabel} / 300 m²`,'The R5 ordinary-office road/station exception is not needed at or below 300 m² operating area. Blank operating area uses the floor total when that assumption is enabled.');
     else if(operating>1000) office=check('Office use eligibility',false,`${operatingLabel} / 1,000 m²`,'The ordinary-office exception ends at 1,000 m² operating area.');
     else {
@@ -232,27 +267,35 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
     }
     checks.push(office);
   }
-  checks.push(open===null||!known(program.plantingArea)?missing('R5 planting','Area needed','Enter planted permeable area after declaring the qualifying open-area scenario.'):
-    check('R5 planting',program.plantingArea>=0.5*open&&program.plantingArea<=open,`${Math.round(program.plantingArea)} / ${Math.round(0.5*open)} m²`,'Planting must cover at least half of actual qualifying open area and cannot exceed it.'));
+  checks.push(osrOpen===null||!known(program.plantingArea)?missing('R5 planting','Area needed','Enter planted permeable area after declaring a valid OSR qualifying open area.'):
+    check('R5 planting',program.plantingArea>=0.5*osrOpen&&program.plantingArea<=osrOpen,`${Math.round(program.plantingArea)} / ${Math.round(0.5*osrOpen)} m²`,'Planting must cover at least half of actual OSR qualifying open area and cannot exceed it.'));
   let requiredParking:number|null=null;
-  if(use==='office'){
+  let parkingScheduleKnown=false;
+  if(!parkingInvalid&&use==='office'){
     if(known(program.officeWorkArea)) requiredParking=program.officeWorkArea>=300?Math.ceil(program.officeWorkArea/60):0;
-  }else if(known(program.largeUnits)&&known(program.residentialUnits)&&program.largeUnits<=program.residentialUnits){
+    parkingScheduleKnown=requiredParking!==null;
+  }else if(!parkingInvalid&&known(program.largeUnits)){
     requiredParking=program.largeUnits;
+    parkingScheduleKnown=known(program.residentialUnits)&&program.largeUnits===program.residentialUnits;
   }
   const largeMinimum=largeBuilding?Math.ceil(gross/120):null;
-  if(largeMinimum!==null&&requiredParking!==null) requiredParking=Math.max(requiredParking,largeMinimum);
-  checks.push(requiredParking===null&&largeMinimum!==null?
-    known(program.parkingSpaces)&&program.parkingSpaces<largeMinimum?check('Parking count',false,`${program.parkingSpaces} / ≥${largeMinimum} spaces`,'Provided spaces are below the large-building minimum; component-use requirements may increase it.'):
-      missing('Parking count',`≥${largeMinimum} required`,'The large-building minimum is known; enter component-use areas or qualifying units to establish the full requirement.'):
+  if(!parkingInvalid&&largeMinimum!==null) requiredParking=Math.max(requiredParking??0,largeMinimum);
+  checks.push(parkingInvalid?missing('Parking count','Correct program inputs','Correct invalid or inconsistent use areas, unit counts or proposed parking spaces before evaluating parking.'):
     requiredParking===null?missing('Parking count','Program needed',use==='office'?'Enter office working-room area and proposed spaces.':'Enter total residential units, units ≥60 m² and proposed spaces.'):
+    known(program.parkingSpaces)&&program.parkingSpaces<requiredParking?check('Parking count',false,`${program.parkingSpaces} / ${parkingScheduleKnown?'':'≥'}${requiredParking} spaces`,'Provided spaces are below the known use or large-building minimum; unresolved component-use requirements may increase it.'):
+    !parkingScheduleKnown?missing('Parking count',`≥${requiredParking} required`,use==='residential'?'The ≥60 m² unit and large-building minima are lower bounds. The schedule for smaller units and mixed-unit interpretation remains unresolved; confirm the full residential schedule before concluding sufficiency.':'The large-building minimum is known; enter office working-room area to establish the full requirement.'):
     !known(program.parkingSpaces)?missing('Parking count',`${requiredParking} required`,'Enter the number of proposed car spaces.'):
-    check('Parking count',program.parkingSpaces>=requiredParking,`${program.parkingSpaces} / ${requiredParking} spaces`,'Indicative count only; applicable exclusions and mixed-unit interpretation require review.'));
-  checks.push(missing('Parking layout and access','Unverified','Dimensioned stalls, aisles, ramps, entry and legal road access are not represented by a space count.'));
+    check('Parking count',true,`${program.parkingSpaces} / ${requiredParking} spaces`,'Scenario count meets the supplied use schedule and any large-building minimum; layout and access require separate review.'));
+  checks.push(missing('Parking layout','Dimensioned plan needed','Dimensioned stalls, aisle widths, ramp slopes and widths, turning paths and entry geometry are not represented by a space count.'));
+  const accessSpaces=parkingInvalid?null:Math.max(requiredParking??0,known(program.parkingSpaces)?program.parkingSpaces:0);
+  checks.push(accessSpaces!==null&&accessSpaces>=15&&scenario.roadWidth<6?
+    check('Parking access',false,`${accessSpaces} spaces · ${scenario.roadWidth} m road`,'At least 15 proposed or required spaces trigger the 6 m access-road screen; the supplied road width is below 6 m. Legal public-road connectivity still requires evidence.'):
+    missing('Parking access','Legal network unverified','Confirm the surveyed access-road width and continuous legal public-road connection, entry location and access rights. At least 15 proposed or required spaces require the 6 m road screen; a supplied width alone cannot verify the network.'));
   if(use==='residential'){
     const unitsKnown=known(program.residentialUnits),usableKnown=known(program.usableArea);
-    const trigger=(unitsKnown&&program.residentialUnits!==null&&program.residentialUnits>=80)||(usableKnown&&program.usableArea!==null&&program.usableArea>=4000);
-    if(trigger||unitsKnown&&usableKnown) checks.push({name:'Residential EIA trigger',value:trigger?'EIA required':'Not triggered',state:'na',detail:'Scenario classification: ≥80 units or ≥4,000 m² usable area requires EIA. Approval is a separate process.'});
+    const trigger=(known(program.residentialUnits)&&program.residentialUnits>=80)||(known(program.usableArea)&&program.usableArea>=4000);
+    if(residentialInvalid) checks.push(missing('Residential EIA trigger','Correct program inputs','Correct invalid or inconsistent residential unit counts and areas before classifying the EIA trigger.'));
+    else if(trigger||unitsKnown&&usableKnown) checks.push({name:'Residential EIA trigger',value:trigger?'EIA required':'Not triggered',state:'na',detail:'Scenario classification: ≥80 units or ≥4,000 m² usable area requires EIA. Approval is a separate process.'});
     else checks.push(missing('Residential EIA trigger','Program needed','Enter total units and EIA usable area; either threshold can trigger EIA.'));
   }else checks.push({name:'Office EIA review',value:'Outside scope',state:'scope',detail:'The location/use conditions of amended EIA item 27 require separate review.'});
   if(validFootprint) return checks;
