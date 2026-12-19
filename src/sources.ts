@@ -1,10 +1,14 @@
+import {primaryProvenance} from './demo';
 import studyMethodUrl from '../research/pass-fail-evidence-spec.md?url';
+import contextMethodUrl from '../research/context-demo.md?url&no-inline';
 
 export const demoSite = {
-  name: 'Rama IX neighborhood study',
-  center: [100.6374, 13.7453] as [number, number],
-  description: 'Illustrative drawn study geometry in the Rama IX neighborhood. This is not a surveyed or title boundary; R5 containment, overlays and legal road conditions have not been verified. The nearby seller candidate is unverified and does not establish this drawn site.',
+  name: 'Hua Mak illustrative residential plot',
+  center: [100.63322, 13.75212] as [number, number],
+  description: 'Illustrative seven-corner user-drawn gap among real OpenStreetMap context footprints. No cadastral boundary or R5 containment is verified. R5, 8 m road width, qualifying open ground and residential program are study assumptions; edit the corners and inputs to explore.',
   sources: [
+    { label: 'OpenStreetMap context — roads and building footprints', url: primaryProvenance.contextUrl },
+    { label: 'Context sources, estimated heights and illustrative geometry assumptions', url: contextMethodUrl },
     { label: 'BMA official Suan Luang district planning map', url: 'https://webportal.bangkok.go.th/public/user_files_editor/354/DISTRICT_CPD/2556/1034.pdf' },
     { label: 'BMA zoning polygon catalog — screening evidence', url: 'https://data.bangkok.go.th/dataset/lup_polygon' },
   ] as Array<{ label: string; url: string }>,
@@ -22,6 +26,7 @@ const source = (label: string, url: string, inputs: string[]): RuleSource => ({ 
 const sources: Record<string, RuleSource> = {
   'Footprint geometry': study('polygon validity and minimum study area', ['plot', 'floorPlan']),
   'Scenario envelope': study('declared frontage and clearance geometry; legal tests remain separate', ['plot', 'roadWidth', 'otherClearance', 'floorPlan', 'height']),
+  'Scenario road height': source('BMA ordinance 2001 §§49, 5(7) — scenario interpretation for straight aligned public-road frontage and a shared height datum; not verified legal compliance', bma, ['plot', 'floorPlan', 'height', 'roadWidth', 'roadNetwork']),
   'FAR 4:1': source('Bangkok plan 2013 §12 — R5 FAR', plan, ['plot', 'zoning', 'floorPlan']),
   'R5 open space': source('Bangkok plan 2013 §§4, 12 — qualifying OSR open area', plan, ['plot', 'zoning', 'floorPlan', 'osrOpenArea']),
   'BMA ground open': source('BMA ordinance 2001 §§5(36), 52(1)–(2) — qualifying plot open area', bma, ['plot', 'floorPlan', 'bmaOpenArea']),

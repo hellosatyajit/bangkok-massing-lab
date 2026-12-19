@@ -1,0 +1,50 @@
+{
+  "type": "Feature",
+  "properties": {
+    "label": "Representative plot, not a verified cadastral boundary",
+    "tracedAt": "2026-12-19",
+    "source": "https://www.google.com/maps/@13.745312,100.637432,232m/data=!3m1!1e3",
+    "zoneAssumption": "R5; Y5-19 containment unverified",
+    "frontageEdgeIndex": 6,
+    "roadWidthAssumptionMeters": 5
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          100.637268,
+          13.74532
+        ],
+        [
+          100.637394,
+          13.745343
+        ],
+        [
+          100.637392,
+          13.745364
+        ],
+        [
+          100.637531,
+          13.745388
+        ],
+        [
+          100.63755,
+          13.745281
+        ],
+        [
+          100.637569,
+          13.745059
+        ],
+        [
+          100.637338,
+          13.745015
+        ],
+        [
+          100.637268,
+          13.74532
+        ]
+      ]
+    ]
+  }
+}

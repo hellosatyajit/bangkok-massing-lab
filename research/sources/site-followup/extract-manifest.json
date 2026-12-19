@@ -1,0 +1,36 @@
+{
+  "retrieved": "2026-12-19",
+  "note": "Text extractions are not binary PDFs or authenticated survey records.",
+  "files": [
+    {
+      "path": "research/sources/site-followup/appraisal-search-extract.txt",
+      "bytes": 19082,
+      "sha256": "83d33c5ab35a2d4cac14f030123abe29fe82479c3e8de82d7c9be7044dff396d",
+      "kind": "tool-extracted-text"
+    },
+    {
+      "path": "research/sources/site-followup/official-access-records.txt",
+      "bytes": 11811,
+      "sha256": "c72590a028dee98e4089913c12127591731a9fbc338f0601ddbbe00a4ec2b9d2",
+      "kind": "tool-extracted-text"
+    },
+    {
+      "path": "research/sources/site-followup/official-map-search-extract.txt",
+      "bytes": 33125,
+      "sha256": "1d07ad63ab06c3fa4b7caa58dd9e3cc5b8b3b5fdba81a23a489376492d3464af",
+      "kind": "tool-extracted-text"
+    },
+    {
+      "path": "research/sources/site-followup/r5-boundary-extract.txt",
+      "bytes": 39973,
+      "sha256": "d95670bf6fa3c93e3b4be214c97f862fc60462c051a775fefbed4675bf5c1b16",
+      "kind": "tool-extracted-text"
+    },
+    {
+      "path": "research/sources/site-followup/retrievals.json",
+      "bytes": 1988,
+      "sha256": "3985c199479884544bbd0361f4a37d7bada9fee90b8f8b4e3bba49881dc2b369",
+      "kind": "retrieval-log"
+    }
+  ]
+}

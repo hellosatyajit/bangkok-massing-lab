@@ -1,0 +1,69 @@
+{
+  "checkedAt": "2026-12-19T16:30:19.561Z",
+  "geometry": {
+    "height": 12.8,
+    "plot": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "properties": {
+            "id": 0
+          },
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  100.637268,
+                  13.74532
+                ],
+                [
+                  100.637394,
+                  13.745343
+                ],
+                [
+                  100.637392,
+                  13.745364
+                ],
+                [
+                  100.637531,
+                  13.745388
+                ],
+                [
+                  100.63755,
+                  13.745281
+                ],
+                [
+                  100.637569,
+                  13.745059
+                ],
+                [
+                  100.637338,
+                  13.745015
+                ],
+                [
+                  100.637268,
+                  13.74532
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "context": "Rendered OpenFreeMap context: 0 building features · 3 road features · missing context in this view. Tile heights unverified; counts cover visible tiles only."
+  },
+  "widerContext": "Rendered OpenFreeMap context: 2 building features · 23 road features. Tile heights unverified; counts cover visible tiles only.",
+  "desktop": "1440×1000",
+  "mobile": "390×844",
+  "checks": [
+    "live remote tiles",
+    "seven draggable trace corners",
+    "positive 3D extrusion",
+    "5m fail / 12m scenario pass",
+    "drag changes provenance",
+    "no horizontal overflow",
+    "no page errors"
+  ]
+}

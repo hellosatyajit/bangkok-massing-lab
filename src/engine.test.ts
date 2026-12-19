@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {area,displayArea,evaluate,generate,inset,toLngLat,toMeters,validatePlot,type Point} from './engine';
+import {area,displayArea,emptyProgram,evaluate,generate,inset,toLngLat,toMeters,validatePlot,type Point,type Scenario} from './engine';
 
 const origin:Point=[100.6374,13.7453];
 const metric=(points:Point[]):Point[]=>{
@@ -77,6 +77,24 @@ describe('parcel and massing',()=>{
         expect(checks.find(c=>c.name==='Supported gross area')?.state).toBe('pass');
         expect(checks.find(c=>c.name==='R5 open space')?.state).toBe('conditional');
         expect(checks.find(c=>c.name==='Residential ground open')?.state).toBe('conditional');
+      }
+    }
+  });
+  it('keeps scenario alternatives within floor-area and residual-ground budgets without measuring program areas',()=>{
+    const scenario:Scenario={frontageEdge:0,roadWidth:20,otherClearance:0,openGround:false,officeAllFloors:false,roadNetwork:'unknown',station:'unknown'};
+    for(const side of [8,55,100]){
+      const plot=metric([[0,0],[side,0],[side,side],[0,side]]),site=area(plot);
+      const options=generate(plot,scenario);
+      expect(options).toHaveLength(2);
+      expect(area(options[1].footprint)).toBeLessThan(area(options[0].footprint));
+      for(const option of options){
+        const plate=area(option.footprint),gross=plate*option.floors;
+        expect(plate).toBeGreaterThanOrEqual(30);
+        expect(plate).toBeLessThanOrEqual(0.7*site);
+        expect(gross).toBeLessThanOrEqual(4*site);
+        expect(gross).toBeLessThan(10000);
+        expect(site-plate).toBeGreaterThanOrEqual(0.075*gross);
+        expect(option.program).toEqual(emptyProgram());
       }
     }
   });

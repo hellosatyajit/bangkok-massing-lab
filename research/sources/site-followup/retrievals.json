@@ -1,0 +1,54 @@
+[
+  {
+    "id": "planning-service",
+    "url": "https://cpudgiapp.bangkok.go.th/arcgis/rest/services/GI_Platform/BMAGI_Planing/MapServer?f=pjson",
+    "retrievedAt": "2026-12-19T16:06:17.225685+00:00",
+    "error": "HTTP Error 403: Forbidden"
+  },
+  {
+    "id": "zoning-app-config",
+    "url": "https://gidapp.bangkok.go.th/bmaZoning/config.json",
+    "retrievedAt": "2026-12-19T16:06:17.225977+00:00",
+    "error": "<urlopen error [Errno 54] Connection reset by peer>"
+  },
+  {
+    "id": "road-catalog-api",
+    "url": "https://data.bangkok.go.th/api/3/action/package_show?id=ard25652",
+    "retrievedAt": "2026-12-19T16:06:17.226097+00:00",
+    "error": "<urlopen error [Errno 54] Connection reset by peer>"
+  },
+  {
+    "id": "zoning-catalog-api",
+    "url": "https://data.bangkok.go.th/api/3/action/package_show?id=lup_polygon",
+    "retrievedAt": "2026-12-19T16:06:17.226187+00:00",
+    "error": "<urlopen error [Errno 54] Connection reset by peer>"
+  },
+  {
+    "id": "dol-landsmaps",
+    "url": "https://landsmaps.dol.go.th/",
+    "retrievedAt": "2026-12-19T16:06:17.226273+00:00",
+    "error": "<urlopen error timed out>"
+  },
+  {
+    "id": "true-tower-2-2023",
+    "url": "https://b-work.listedcompany.com/misc/appraisal-report/appraisal-report-project-true-tower-2-2023.pdf",
+    "retrievedAt": "2026-12-19T16:07:30.018602+00:00",
+    "status": 202,
+    "contentType": "text/html; charset=UTF-8",
+    "error": "Response is not PDF"
+  },
+  {
+    "id": "true-tower-2-2025",
+    "url": "https://b-work.listedcompany.com/misc/appraisal-report/appraisal-report-project-true-tower-2-2025.pdf",
+    "retrievedAt": "2026-12-19T16:07:30.019079+00:00",
+    "status": 202,
+    "contentType": "text/html; charset=UTF-8",
+    "error": "Response is not PDF"
+  },
+  {
+    "id": "asa-landuse-map-index",
+    "url": "https://download.asa.or.th/03media/04law/cpa/BMAlanduse/bma-landuse56b.htm",
+    "retrievedAt": "2026-12-19T16:08:22.945807+00:00",
+    "error": "HTTP Error 403: Forbidden"
+  }
+]

@@ -1,5 +1,9 @@
 # Demo parcel and road evidence
 
+**Task 1 scope resolved, 19 December 2026:** the app now loads an editable seven-corner [representative imagery trace](representative-plot.md), explicitly not a verified cadastral boundary. Deed and survey retrieval is not an assignment blocker.
+
+**Earlier follow-up, 19 December 2026:** [Task 1 evidence investigation](site-evidence-followup.md) adds the official written R5-19 boundary reference, the published planning GIS endpoint and the DOL API access prerequisites. Exact parcel geometry, whole-parcel containment/overlays and legal frontage-road conditions remain unverified.
+
 **Scope update, 18 December 2026:** users choose locations and draw plots in the app. No fixed demo parcel or team-selected subzone is required. This memo preserves historical evidence and an optional failure-case fixture; its promotion gates apply only if this candidate is presented as verified, not as release prerequisites.
 
 Research date: 18 December 2026. Bounded follow-up for the agreed one-zone, low/mid-rise residential and small-office product. **A concrete candidate was found; an exact cadastral parcel and its legal road access have not been verified.** This memo must not be used to upgrade the candidate to a verified demo site.
@@ -21,7 +25,7 @@ An [evidence-rich property listing][listing], published 2 May 2025, supplies a s
 | Access location | About 290 m into the soi | Seller claim; not a verified statutory network-distance measurement |
 | Elevation | Land about 5 cm below road | Seller claim; cannot establish the legal height datum |
 
-**Do not create a supposedly surveyed 25×29 m rectangle, scale it to 776 m², or infer boundary vertices from this pin.** The conflicting approximate dimensions are precisely why the data model needs separate observed evidence, assumptions and drawn study geometry. A manually drawn study boundary around this location must say “illustrative study boundary; cadastral boundary unverified.” No polygon is supplied by this research.
+**Do not create a supposedly surveyed 25×29 m rectangle, scale it to 776 m², or infer boundary vertices from this pin.** The conflicting approximate dimensions are precisely why the data model needs separate observed evidence, assumptions and drawn study geometry. A manually drawn study boundary around this location must say “illustrative study boundary; cadastral boundary unverified.” The later representative trace is supplied separately; it is not inferred from the listing pin or scaled to the advertised area.
 
 ## Official zoning evidence obtained
 
@@ -70,7 +74,7 @@ All five listing photographs were inspected. [Photo 4](https://www.tperty.com/pi
 
 The official BMA zoning app timed out in the shared browser; the Suan Luang district PDF returned a Cloudflare interstitial; DOL LandsMaps did not finish loading. Google searches for the listing plus `โฉนด` found duplicate advertisements but no deed number, and an exact-soi search restricted to `data.bangkok.go.th` found no indexed road record. Search-generated AI summaries were **not** accepted as evidence. These access limits do not establish absence of a government record.
 
-The next concrete request to the broker/owner is: “For listing #1406767, please provide the title-deed number and redacted title-plan image, a recent certified boundary survey with corner coordinates and area, and any official document establishing the frontage road's public status and legal right-of-way width. Is the land one title or several, and are there existing buildings or prior FAR rights tied to it?” With those records, the exact parcel and road can be checked at DOL/BMA; without them this candidate cannot receive site-specific Pass/Fail results.
+Historical optional certification request, not sent and not needed for submission: “For listing #1406767, please provide the title-deed number and redacted title-plan image, a recent certified boundary survey with corner coordinates and area, and any official document establishing the frontage road's public status and legal right-of-way width. Is the land one title or several, and are there existing buildings or prior FAR rights tied to it?” With those records, the exact parcel and road can be checked at DOL/BMA; without them this candidate cannot receive site-specific Pass/Fail results.
 
 ## Current app and source-access follow-up, 19 December 2026
 

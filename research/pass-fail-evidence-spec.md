@@ -35,6 +35,14 @@ The current possible Rama IX Soi 57/2 lead supplies a seller pin, claimed 776 m�
 
 **Pass/Fail:** For each applicable clearance and height plane, compare the actual 3D design geometry to the measured legal reference line/plane; breach is Fail. The overall inset is Pass only if every applicable spatial subcheck passes. If a rule is unimplemented, report **Outside supported scope** rather than a green inset.
 
+### Implemented scenario road-height volume
+
+The engine's `heightEnvelope(plot, scenario, elevation)` intersects the declared edge-clearance envelope with a road-height half-plane. Its bounded interpretation of BMA §§49 and 5(7) assumes a straight public-road boundary aligned with the selected frontage and a shared height datum. With declared road width `W` and signed perpendicular distance `s` inward from that frontage, each point must satisfy `h ≤ 2(W + s)`. The `Scenario road height` row checks the proposed uniform-stack height at every footprint corner. Its evidence dependencies are `plot`, `floorPlan`, `height`, `roadWidth` and `roadNetwork`; the citation supplies a legal basis for the interpretation, not verification of those inputs.
+
+The displayed volume uses conservative 0.5 m slices: each slab takes the cross-section at its top elevation so it stays within the assumed slope. The 22.9 m ceiling bounds the display to the current study scope; it is **not a universal legal height cap**. Road boundary and opposite-edge guides are assumed geometry derived from the selected frontage and road width. Corner roads, multiple roads, curved roads and actual road/building elevation datums are unsupported and require separate legal and survey interpretation.
+
+Only road and clearance geometry shapes this volume. FAR, R5 OSR and BMA open-space requirements remain separate area-budget checks; the volume does not allocate their budgets or prove that a proposed floor-area or ground-area schedule satisfies them.
+
 ## 2. R5 OSR and BMA open area: two denominators and two definitions
 
 **Inputs:** title/site area including entitlement history; counted combined floor area for every floor/building, with a documented inclusion/exclusion ledger; georeferenced ground plan showing building coverage, canopies/covered portions, paving, parking, ramps and all proposed uncovered areas; polygon of land qualifying under the zoning OSR definition and separately under BMA §5(36)/§52; use classification, including any residential component.

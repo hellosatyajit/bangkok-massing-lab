@@ -84,9 +84,16 @@ export function roadInset(width: number): number {
   return width<10?Math.max(3,6-width/2):width<=20?Math.max(2,width/10):2;
 }
 
+const cloneRings=(rings:Point[][]):Point[][]=>rings.map(ring=>ring.map(([x,y])=>[x,y]));
+const sameRing=(a:Point[],b:Point[])=>a.length===b.length && a.every((p,i)=>Object.is(p[0],b[i][0]) && Object.is(p[1],b[i][1]));
+let lastEdgeEnvelope:{plot:Point[];frontageEdge:number;roadWidth:number;otherClearance:number;sections:Point[][]}|undefined;
+
 // Removes the clearance strip of each actual segment, so concave plots may split
 // into multiple envelopes. This is user-supplied scenario geometry, not a legal setback.
 export function edgeEnvelope(ring: Point[], scenario: Scenario): Point[][] {
+  if (lastEdgeEnvelope && sameRing(ring,lastEdgeEnvelope.plot) &&
+    Object.is(scenario.frontageEdge,lastEdgeEnvelope.frontageEdge) && Object.is(scenario.roadWidth,lastEdgeEnvelope.roadWidth) &&
+    Object.is(scenario.otherClearance,lastEdgeEnvelope.otherClearance)) return cloneRings(lastEdgeEnvelope.sections);
   if (validatePlot(ring)) return [];
   let remaining: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon> | null = polygon(ring);
   for (let i=0;i<ring.length && remaining;i++) {
@@ -98,9 +105,81 @@ export function edgeEnvelope(ring: Point[], scenario: Scenario): Point[][] {
     if (!strip) return [];
     remaining=turf.difference(turf.featureCollection([remaining,strip]));
   }
-  if (!remaining) return [];
-  const polys=remaining.geometry.type==='Polygon'?[remaining.geometry.coordinates]:remaining.geometry.coordinates;
-  return polys.map(poly=>poly[0].slice(0,-1) as Point[]).filter(p=>p.length>=3 && area(p)>=30);
+  const polys=!remaining?[]:remaining.geometry.type==='Polygon'?[remaining.geometry.coordinates]:remaining.geometry.coordinates;
+  const sections=polys.map(poly=>poly[0].slice(0,-1) as Point[]).filter(p=>p.length>=3 && area(p)>=30);
+  lastEdgeEnvelope={plot:cloneRings([ring])[0],frontageEdge:scenario.frontageEdge,roadWidth:scenario.roadWidth,otherClearance:scenario.otherClearance,sections:cloneRings(sections)};
+  return cloneRings(sections);
+}
+
+function frontageFrame(plot: Point[], scenario: Scenario) {
+  if (validatePlot(plot) || !Number.isInteger(scenario.frontageEdge) || scenario.frontageEdge<0 || scenario.frontageEdge>=plot.length || !Number.isFinite(scenario.roadWidth) || scenario.roadWidth<0) return null;
+  const metric=plot.map(toMeters),a=metric[scenario.frontageEdge],b=metric[(scenario.frontageEdge+1)%metric.length];
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/length,ty=(b[1]-a[1])/length;
+  const winding=Math.sign(metric.reduce((sum,p,i)=>{
+    const next=metric[(i+1)%metric.length];
+    return sum+(p[0]-a[0])*(next[1]-a[1])-(next[0]-a[0])*(p[1]-a[1]);
+  },0));
+  const nx=-ty*winding,ny=tx*winding;
+  return {
+    local:(p:Point):Point=>{const [x,y]=toMeters(p);return [(x-a[0])*tx+(y-a[1])*ty,(x-a[0])*nx+(y-a[1])*ny];},
+    geographic:([t,s]:Point):Point=>toLngLat([a[0]+t*tx+s*nx,a[1]+t*ty+s*ny])
+  };
+}
+
+function clipHeight(envelopes:Point[][],frame:NonNullable<ReturnType<typeof frontageFrame>>,threshold:number):Point[][] {
+  const sections:Point[][]=[];
+  for (const envelope of envelopes) {
+    const local=envelope.map(frame.local),ts=local.map(p=>p[0]),ss=local.map(p=>p[1]);
+    const minT=Math.min(...ts)-1,maxT=Math.max(...ts)+1,maxS=Math.max(...ss);
+    if (threshold>=maxS) continue;
+    if (threshold<=Math.min(...ss)) {
+      sections.push(...cloneRings([envelope]));
+      continue;
+    }
+    const halfPlane=polygon([[minT,threshold],[maxT,threshold],[maxT,maxS+1],[minT,maxS+1]]);
+    const clipped=turf.intersect(turf.featureCollection([polygon(local),halfPlane]));
+    if (!clipped) continue;
+    const polys=clipped.geometry.type==='Polygon'?[clipped.geometry.coordinates]:clipped.geometry.coordinates;
+    for (const poly of polys) {
+      const section=(poly[0].slice(0,-1) as Point[]).map(frame.geographic);
+      if (section.length>=3 && area(section)>1e-6) sections.push(section);
+    }
+  }
+  return sections;
+}
+
+// Scenario only: assume a straight public-road boundary aligned with the selected
+// frontage, a common height datum, and h <= 2(W+s). This is not legal compliance.
+export function heightEnvelope(plot: Point[], scenario: Scenario, elevation: number): Point[][] {
+  const frame=frontageFrame(plot,scenario);
+  if (!frame || !Number.isFinite(elevation) || elevation<0) return [];
+  return clipHeight(edgeEnvelope(plot,scenario),frame,Math.max(0,elevation/2-scenario.roadWidth));
+}
+
+// Each slab uses its top section, so the stepped display stays inside the slope.
+export function envelopeSlices(plot: Point[], scenario: Scenario, ceiling=22.9, step=0.5): GeoJSON.FeatureCollection {
+  const features:GeoJSON.Feature<GeoJSON.Polygon>[]=[];
+  if (!Number.isFinite(ceiling) || ceiling<=0 || !Number.isFinite(step) || step<=0) return turf.featureCollection(features);
+  const count=Math.ceil(ceiling/step),frame=frontageFrame(plot,scenario);
+  if (!Number.isSafeInteger(count) || !frame) return turf.featureCollection(features);
+  const envelopes=edgeEnvelope(plot,scenario);
+  let previousThreshold:number|undefined,previousSections:Point[][]=[];
+  let slab:GeoJSON.Feature<GeoJSON.Polygon>[]=[];
+  for (let i=0;i<count;i++) {
+    const base=i*step,height=Math.min((i+1)*step,ceiling);
+    const threshold=Math.max(0,height/2-scenario.roadWidth);
+    const sections=threshold===previousThreshold?previousSections:clipHeight(envelopes,frame,threshold);
+    if (!sections.length) break;
+    if (sections.length===previousSections.length && sections.every((section,j)=>sameRing(section,previousSections[j]))) {
+      for (const feature of slab) feature.properties!.height=height;
+    } else {
+      slab=sections.map(section=>turf.polygon([close(section)],{base,height}));
+      features.push(...slab);
+    }
+    previousThreshold=threshold;
+    previousSections=sections;
+  }
+  return turf.featureCollection(features);
 }
 
 function candidate(envelopes: Point[][], scale: number, independent=false, seed:Point[]|null=null): Point[] | null {
@@ -143,7 +222,33 @@ function candidate(envelopes: Point[][], scale: number, independent=false, seed:
 }
 
 export function generate(ring: Point[], setback: number | Scenario, use: Use='residential'): Option[] {
-  const envelopes=typeof setback==='number'?inset(ring,setback):edgeEnvelope(ring,setback);
+  if(typeof setback!=='number'){
+    const site=area(ring),options:Option[]=[];
+    const officeException=setback.station==='yes'||setback.roadWidth>=12&&setback.roadNetwork==='yes';
+    for(const floors of [4,6]){
+      // Fit each uniform stack to its own roof section, including disconnected
+      // pieces of concave plots, before applying the floor-area budgets.
+      const rectangle=candidate(heightEnvelope(ring,setback,floors*3.2),1);
+      if(!rectangle)continue;
+      const available=area(rectangle);
+      const maxPlate=Math.min(0.7*site,4*site/floors,site/(1+0.075*floors),9999/floors,
+        use==='office'?(floors===4&&officeException?999.9:299.9)/floors:Infinity);
+      const limit=Math.min(available,maxPlate);
+      if(limit<30)continue;
+      const wideArea=options[0]?area(options[0].footprint):available;
+      const preferred=wideArea*0.72**2;
+      const narrowTarget=preferred>=30?preferred:30+(Math.min(wideArea,limit)-30)*0.5;
+      const target=floors===4?limit:Math.min(limit,narrowTarget);
+      const metric=rectangle.map(toMeters);
+      const center:Point=[metric.reduce((n,p)=>n+p[0],0)/4,metric.reduce((n,p)=>n+p[1],0)/4];
+      const scale=target<available?Math.sqrt(Math.max(30,target-0.001)/available):1;
+      const footprint=scale===1?rectangle:metric.map(([x,y])=>toLngLat([center[0]+(x-center[0])*scale,center[1]+(y-center[1])*scale]));
+      if(validatePlot(footprint))continue;
+      options.push({name:floors===4?'Wider · lower':'Narrower · taller',footprint,floors,floorHeight:3.2,program:emptyProgram()});
+    }
+    return options;
+  }
+  const envelopes=inset(ring,setback);
   const wide=candidate(envelopes,1);
   if(!wide)return [];
   const metric=wide.map(toMeters);
@@ -196,6 +301,9 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
   const envelopes=edgeEnvelope(plot,scenario);
   const inside=validFootprint&&envelopes.some(p=>turf.booleanWithin(polygon(option.footprint),polygon(p)));
   const withinPlot=validFootprint&&!validatePlot(plot)&&turf.booleanWithin(polygon(option.footprint),polygon(plot));
+  const frontage=frontageFrame(plot,scenario);
+  const roadHeightLimit=validFootprint&&frontage?Math.min(...option.footprint.map(p=>2*(scenario.roadWidth+frontage.local(p)[1]))):null;
+  const roadHeightOk=roadHeightLimit!==null&&Number.isFinite(height)&&height>=0&&height<=roadHeightLimit+1e-7;
   const known=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
   const invalidFields=new Set<keyof Program>();
   const inputErrors:string[]=[];
@@ -231,6 +339,7 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
     check('Footprint geometry',validFootprint,'','Corners must form a simple polygon of at least 30 m².'),
     check('Program inputs',inputErrors.length===0,inputErrors.length?'Invalid':'Valid supplied inputs',inputErrors.length?inputErrors.join(' '):'Supplied quantities are finite and nonnegative; unit and space counts are integers and supplied areas fit the shown gross floor total. Blank quantities remain unknown.'),
     check('Scenario envelope',inside,`front ${roadInset(scenario.roadWidth).toFixed(1)} · other ${scenario.otherClearance.toFixed(1)} m`,'Pass/Fail uses the selected frontage edge and assumed clearances; legal setbacks and openings still require a survey and classification.'),
+    check('Scenario road height',roadHeightOk,roadHeightLimit===null?'Valid geometry needed':`${height.toFixed(1)} / ${roadHeightLimit.toFixed(1)} m`,'Conditional on a straight public-road boundary aligned with the selected frontage and a common height datum: the maximum uniform-stack height must satisfy h ≤ 2(W+s) at every footprint corner, using signed perpendicular distance s. This scenario test does not establish legal compliance.'),
     check('FAR 4:1',gross<=4*site,`${displayArea(gross)} / ${Math.round(4*site).toLocaleString()} m²`,'Scenario floor area counts every repeated plate with no exclusions.'),
     osrOpen===null?missing('R5 open space','No valid ground area',!osrValid?'Correct the measured OSR open area before evaluating this check.':withinPlot?'Declare that all residual ground is uncovered and qualifies, or provide a measured OSR open area.':'A valid footprint must be inside a valid parcel before open area can be evaluated.'):
       check('R5 open space',osrOpen>=0.075*gross,`${Math.round(osrOpen)} / ${Math.round(0.075*gross)} m²`,program.osrOpenArea!=null?'Uses the measured OSR qualifying open area against 7.5% of gross floor area.':'Scenario assumes every square metre outside the footprint qualifies as uncovered open area. This area test is independent of a setback failure.'),
