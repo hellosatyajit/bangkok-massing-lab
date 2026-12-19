@@ -3,8 +3,28 @@ import proj4 from 'proj4';
 
 export type Point = [number, number];
 export type Use = 'residential' | 'office';
-export type Option = { name: string; footprint: Point[]; floors: number; floorHeight: number };
-export type Check = { name: string; value: string; state: 'pass' | 'fail' | 'conditional'; detail: string };
+export type EvidenceChoice = 'yes' | 'no' | 'unknown';
+export type Program = {
+  plantingArea: number | null;
+  officeOperatingArea: number | null;
+  officeWorkArea: number | null;
+  residentialUnits: number | null;
+  largeUnits: number | null;
+  usableArea: number | null;
+  parkingSpaces: number | null;
+};
+export type Scenario = {
+  frontageEdge: number;
+  roadWidth: number;
+  otherClearance: number;
+  openGround: boolean;
+  officeAllFloors: boolean;
+  roadNetwork: EvidenceChoice;
+  station: EvidenceChoice;
+};
+export type Option = { name: string; footprint: Point[]; floors: number; floorHeight: number; program?: Program };
+export type Check = { name: string; value: string; state: 'pass' | 'fail' | 'conditional' | 'na' | 'scope'; detail: string };
+export const emptyProgram = (): Program => ({plantingArea:null,officeOperatingArea:null,officeWorkArea:null,residentialUnits:null,largeUnits:null,usableArea:null,parkingSpaces:null});
 const utm = '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
 export const toMeters = (p: Point): Point => proj4('EPSG:4326', utm, p) as Point;
 export const toLngLat = (p: Point): Point => proj4(utm, 'EPSG:4326', p) as Point;
@@ -57,38 +77,85 @@ export function inset(ring: Point[], meters: number): Point[][] {
   return polys.map(poly => poly[0].slice(0,-1) as Point[]).filter(p => p.length>=3);
 }
 
-function candidate(envelopes: Point[][], scale: number): Point[] | null {
-  let best: Point[] | null = null, bestArea=0;
-  for (const env of envelopes) {
-    const metric = env.map(toMeters), xs=metric.map(p=>p[0]), ys=metric.map(p=>p[1]);
-    const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
-    const w=maxX-minX,h=maxY-minY;
-    for (const ratio of [0.3,0.45,0.6,0.75,0.9]) for(let ix=0;ix<9;ix++) for(let iy=0;iy<9;iy++) {
-      const rw=w*ratio*scale,rh=h*ratio*scale;
-      if(rw<3||rh<3) continue;
-      const x=minX+(w-rw)*ix/8,y=minY+(h-rh)*iy/8;
-      const rect: Point[]=([[x,y],[x+rw,y],[x+rw,y+rh],[x,y+rh]] as Point[]).map(toLngLat);
-      if(!turf.booleanWithin(polygon(rect),polygon(env))) continue;
-      const a=area(rect);
-      if(a>bestArea){best=rect;bestArea=a;}
-    }
-  }
-  return best;
+export function roadInset(width: number): number {
+  return width<10?Math.max(3,6-width/2):width<=20?Math.max(2,width/10):2;
 }
 
-export function generate(ring: Point[], setback: number): Option[] {
-  const envelopes=inset(ring,setback);
+// Removes the clearance strip of each actual segment, so concave plots may split
+// into multiple envelopes. This is user-supplied scenario geometry, not a legal setback.
+export function edgeEnvelope(ring: Point[], scenario: Scenario): Point[][] {
+  if (validatePlot(ring)) return [];
+  let remaining: GeoJSON.Feature<GeoJSON.Polygon | GeoJSON.MultiPolygon> | null = polygon(ring);
+  for (let i=0;i<ring.length && remaining;i++) {
+    const distance=i===scenario.frontageEdge?roadInset(scenario.roadWidth):scenario.otherClearance;
+    if (!Number.isFinite(distance) || distance<0) return [];
+    if (distance===0) continue;
+    const edge=turf.lineString([ring[i],ring[(i+1)%ring.length]]);
+    const strip=turf.buffer(edge,distance,{units:'meters',steps:8});
+    if (!strip) return [];
+    remaining=turf.difference(turf.featureCollection([remaining,strip]));
+  }
+  if (!remaining) return [];
+  const polys=remaining.geometry.type==='Polygon'?[remaining.geometry.coordinates]:remaining.geometry.coordinates;
+  return polys.map(poly=>poly[0].slice(0,-1) as Point[]).filter(p=>p.length>=3 && area(p)>=30);
+}
+
+function candidate(envelopes: Point[][], scale: number, independent=false, seed:Point[]|null=null): Point[] | null {
+  let best: Point[] | null = seed, bestArea=seed?area(seed):0;
+  const ratios=[0.95,0.85,0.7,0.55,0.4,0.25,0.12];
+  // A long, narrow arm can hold a larger plate than a square-like pocket.
+  // The independent pass prunes pairs smaller than the fast pass result.
+  const pairs=independent?
+    [0.95,0.85,0.7,0.55,0.4,0.25,0.12,0.08,0.04].flatMap(x=>[0.95,0.85,0.7,0.55,0.4,0.25,0.12,0.08,0.04].map(y=>[x,y] as Point)).sort((a,b)=>b[0]*b[1]-a[0]*a[1]):
+    ratios.map(ratio=>[ratio,ratio] as Point);
+  for (const env of envelopes) {
+    const metric=env.map(toMeters);
+    const edges=metric.map((p,i)=>[metric[(i+1)%metric.length][0]-p[0],metric[(i+1)%metric.length][1]-p[1]] as Point);
+    const normalize=(angle:number)=>(angle%(Math.PI/2)+Math.PI/2)%(Math.PI/2);
+    const orientations=[0,...edges.map(([dx,dy])=>({angle:normalize(Math.atan2(dy,dx)),length:Math.hypot(dx,dy)})).sort((a,b)=>b.length-a.length).map(e=>e.angle)]
+      .filter((angle,i,all)=>all.findIndex(other=>Math.abs(other-angle)<0.02||Math.abs(other-angle)>Math.PI/2-0.02)===i).slice(0,12);
+    const shape=polygon(env);
+    for(const angle of orientations){
+      const c=Math.cos(angle),s=Math.sin(angle);
+      const local=metric.map(([x,y])=>[x*c+y*s,-x*s+y*c] as Point);
+      const xs=local.map(p=>p[0]),ys=local.map(p=>p[1]);
+      const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+      const w=maxX-minX,h=maxY-minY;
+      for(const [widthRatio,heightRatio] of pairs){
+        const rw=w*widthRatio*scale,rh=h*heightRatio*scale;
+        if(rw<0.5||rh<0.5||rw*rh<30||rw*rh<=bestArea)continue;
+        let found=false;
+        for(let ix=0;ix<7&&!found;ix++)for(let iy=0;iy<7;iy++){
+          const x=minX+(w-rw)*ix/6,y=minY+(h-rh)*iy/6;
+          const rect:Point[]=([[x,y],[x+rw,y],[x+rw,y+rh],[x,y+rh]] as Point[])
+            .map(([u,v])=>toLngLat([u*c-v*s,u*s+v*c]));
+          if(!turf.booleanWithin(polygon(rect),shape))continue;
+          best=rect;bestArea=area(rect);found=true;break;
+        }
+        if(found)break;
+      }
+    }
+  }
+  return independent?best:candidate(envelopes,scale,true,best);
+}
+
+export function generate(ring: Point[], setback: number | Scenario, use: Use='residential'): Option[] {
+  const envelopes=typeof setback==='number'?inset(ring,setback):edgeEnvelope(ring,setback);
   const wide=candidate(envelopes,1);
   if(!wide)return [];
   const metric=wide.map(toMeters);
   const center:Point=[metric.reduce((n,p)=>n+p[0],0)/metric.length,metric.reduce((n,p)=>n+p[1],0)/metric.length];
-  const maxPlate=Math.min(0.7*area(ring),9999/4);
+  const maxPlate=Math.min(0.7*area(ring),(use==='office'?999.9:9999)/4);
   const scale=area(wide)>maxPlate?Math.sqrt((maxPlate-0.001)/area(wide)):1;
   const wider=scale===1?wide:metric.map(([x,y])=>toLngLat([center[0]+(x-center[0])*scale,center[1]+(y-center[1])*scale]));
-  const narrow=wider.map(toMeters).map(([x,y])=>toLngLat([center[0]+(x-center[0])*0.72,center[1]+(y-center[1])*0.72]));
+  const wideArea=area(wider);
+  const preferredNarrowArea=Math.min(wideArea*0.72**2,use==='office'?299.9/6:Infinity);
+  const narrowArea=preferredNarrowArea>=30?preferredNarrowArea:30+(wideArea-30)*0.5;
+  const narrowScale=wideArea>30&&narrowArea<wideArea?Math.sqrt(narrowArea/wideArea):0;
+  const narrow=narrowScale?wider.map(toMeters).map(([x,y])=>toLngLat([center[0]+(x-center[0])*narrowScale,center[1]+(y-center[1])*narrowScale])):[];
   if(validatePlot(wider))return [];
-  const options:Option[]=[{name:'Wider · lower',footprint:wider,floors:4,floorHeight:3.2}];
-  if(!validatePlot(narrow))options.push({name:'Narrower · taller',footprint:narrow,floors:6,floorHeight:3.2});
+  const options:Option[]=[{name:'Wider · lower',footprint:wider,floors:4,floorHeight:3.2,program:emptyProgram()}];
+  if(narrow.length&&!validatePlot(narrow))options.push({name:'Narrower · taller',footprint:narrow,floors:6,floorHeight:3.2,program:emptyProgram()});
   return options;
 }
 
@@ -113,4 +180,84 @@ export function evaluate(plot: Point[], option: Option, use: Use, setback: numbe
     ...(use==='office'?[{name:'Office use eligibility',value:'Unverified',state:'conditional' as const,detail:'Operating area over 300 m² requires qualifying road or station evidence; the ordinary-office exception ends at 1,000 m².'}]:[]),
     {name:'Planting, parking, EIA',value:'Requires design',state:'conditional',detail:'Planting must cover at least half of actual qualifying open area. Parking layout and EIA triggers need program details.'}
   ];
+}
+
+// A separate ledger for the declared scenario. Its green checks are explicitly
+// conditional on the drawn parcel and user-supplied program being correct.
+export function evaluateScenario(plot: Point[], option: Option, use: Use, scenario: Scenario): Check[] {
+  const site=area(plot),plate=area(option.footprint),gross=plate*option.floors;
+  const height=option.floors*option.floorHeight;
+  const largeBuilding=gross>2000||(height>=15&&gross>1000);
+  const program={...emptyProgram(),...option.program};
+  const validFootprint=!validatePlot(option.footprint);
+  const envelopes=edgeEnvelope(plot,scenario);
+  const inside=validFootprint&&envelopes.some(p=>turf.booleanWithin(polygon(option.footprint),polygon(p)));
+  const withinPlot=validFootprint&&turf.booleanWithin(polygon(option.footprint),polygon(plot));
+  const open=scenario.openGround&&withinPlot?Math.max(0,site-plate):null;
+  const known=(n:number|null):n is number=>n!==null&&Number.isFinite(n)&&n>=0;
+  const check=(name:string,ok:boolean,value:string,detail:string):Check=>({name,value,state:ok?'pass':'fail',detail});
+  const scopeCheck=(name:string,supported:boolean,value:string,detail:string):Check=>({name,value,state:supported?'pass':'scope',detail});
+  const missing=(name:string,value:string,detail:string):Check=>({name,value,state:'conditional',detail});
+  const notApplicable=(name:string,detail:string):Check=>({name,value:'—',state:'na',detail});
+  const checks:Check[]=[
+    check('Footprint geometry',validFootprint,'','Corners must form a simple polygon of at least 30 m².'),
+    check('Scenario envelope',inside,`front ${roadInset(scenario.roadWidth).toFixed(1)} · other ${scenario.otherClearance.toFixed(1)} m`,'Pass/Fail uses the selected frontage edge and assumed clearances; legal setbacks and openings still require a survey and classification.'),
+    check('FAR 4:1',gross<=4*site,`${displayArea(gross)} / ${Math.round(4*site).toLocaleString()} m²`,'Scenario floor area counts every repeated plate with no exclusions.'),
+    open===null?missing('R5 open space','No valid ground area',withinPlot?'Declare that all residual ground is uncovered and qualifies, or provide a measured ground plan.':'The footprint must be inside the parcel before residual open area can be evaluated.'):
+      check('R5 open space',open>=0.075*gross,`${Math.round(open)} / ${Math.round(0.075*gross)} m²`,'Scenario assumes every square metre outside the footprint qualifies as uncovered open area. This area test is independent of a setback failure.'),
+    open===null?missing('BMA ground open','No ground plan','A ground layout and qualifying area are needed.'):
+      check('BMA ground open',open>=(use==='residential'?0.3:0.1)*site,`${Math.round(open)} / ${Math.round((use==='residential'?0.3:0.1)*site)} m²`,'Residential uses 30% of plot area; the scenario assumes 10% applies to this ordinary office.'),
+    scopeCheck('Supported height',height<23,`${height.toFixed(1)} / 23 m`,'At or above 23 m is outside this product’s evaluated scope, not automatically unlawful.'),
+    scopeCheck('Supported gross area',gross<10000,`${displayArea(gross)} / 10,000 m²`,'At or above 10,000 m² is outside this product’s evaluated scope, not automatically unlawful.'),
+    {name:'BMA large building',value:largeBuilding?'Triggered':'Not triggered',state:'na',detail:'Scenario classification from repeated plates and floor height. Legal area and height definitions need measured plans; a trigger activates additional requirements.'},
+    missing('Legal site evidence','Unverified','Title/survey boundary, R5 containment and overlays, public road status, ROW edges and legal height datum require authoritative records.')
+  ];
+  if(use==='office'){
+    const measuredOperating=known(program.officeOperatingArea);
+    const operating=measuredOperating?program.officeOperatingArea:scenario.officeAllFloors?gross:null;
+    const operatingLabel=operating===null?'':operating.toLocaleString('en-US',{maximumFractionDigits:measuredOperating?20:1});
+    let office:Check;
+    if(operating===null) office=missing('Office use eligibility','Operating area needed','Enter office operating area; it is separate from FAR and parking working-room area.');
+    else if(operating>gross+0.01) office=check('Office use eligibility',false,`${operatingLabel} m²`,'Operating area exceeds the shown floor total; correct the program input.');
+    else if(operating<=300) office=check('Office use eligibility',true,`${operatingLabel} / 300 m²`,'The R5 ordinary-office road/station exception is not needed at or below 300 m² operating area. Blank operating area uses the floor total when that assumption is enabled.');
+    else if(operating>1000) office=check('Office use eligibility',false,`${operatingLabel} / 1,000 m²`,'The ordinary-office exception ends at 1,000 m² operating area.');
+    else {
+      const road=scenario.roadWidth>=12&&scenario.roadNetwork==='yes';
+      const station=scenario.station==='yes';
+      const roadUnknown=scenario.roadWidth>=12&&scenario.roadNetwork==='unknown';
+      const stationUnknown=scenario.station==='unknown';
+      office=road||station?check('Office use eligibility',true,`${operatingLabel} m²`,'Scenario uses a declared qualifying ≥12 m public-road network or eligible station within 500 m of its platform.'):
+        roadUnknown||stationUnknown?missing('Office use eligibility',`${operatingLabel} m²`,'The road-network or station alternative has not been declared.'):
+        check('Office use eligibility',false,`${operatingLabel} m²`,'Neither qualifying road nor station alternative is present in the supplied scenario.');
+    }
+    checks.push(office);
+  }
+  checks.push(open===null||!known(program.plantingArea)?missing('R5 planting','Area needed','Enter planted permeable area after declaring the qualifying open-area scenario.'):
+    check('R5 planting',program.plantingArea>=0.5*open&&program.plantingArea<=open,`${Math.round(program.plantingArea)} / ${Math.round(0.5*open)} m²`,'Planting must cover at least half of actual qualifying open area and cannot exceed it.'));
+  let requiredParking:number|null=null;
+  if(use==='office'){
+    if(known(program.officeWorkArea)) requiredParking=program.officeWorkArea>=300?Math.ceil(program.officeWorkArea/60):0;
+  }else if(known(program.largeUnits)&&known(program.residentialUnits)&&program.largeUnits<=program.residentialUnits){
+    requiredParking=program.largeUnits;
+  }
+  const largeMinimum=largeBuilding?Math.ceil(gross/120):null;
+  if(largeMinimum!==null&&requiredParking!==null) requiredParking=Math.max(requiredParking,largeMinimum);
+  checks.push(requiredParking===null&&largeMinimum!==null?
+    known(program.parkingSpaces)&&program.parkingSpaces<largeMinimum?check('Parking count',false,`${program.parkingSpaces} / ≥${largeMinimum} spaces`,'Provided spaces are below the large-building minimum; component-use requirements may increase it.'):
+      missing('Parking count',`≥${largeMinimum} required`,'The large-building minimum is known; enter component-use areas or qualifying units to establish the full requirement.'):
+    requiredParking===null?missing('Parking count','Program needed',use==='office'?'Enter office working-room area and proposed spaces.':'Enter total residential units, units ≥60 m² and proposed spaces.'):
+    !known(program.parkingSpaces)?missing('Parking count',`${requiredParking} required`,'Enter the number of proposed car spaces.'):
+    check('Parking count',program.parkingSpaces>=requiredParking,`${program.parkingSpaces} / ${requiredParking} spaces`,'Indicative count only; applicable exclusions and mixed-unit interpretation require review.'));
+  checks.push(missing('Parking layout and access','Unverified','Dimensioned stalls, aisles, ramps, entry and legal road access are not represented by a space count.'));
+  if(use==='residential'){
+    const unitsKnown=known(program.residentialUnits),usableKnown=known(program.usableArea);
+    const trigger=(unitsKnown&&program.residentialUnits!==null&&program.residentialUnits>=80)||(usableKnown&&program.usableArea!==null&&program.usableArea>=4000);
+    if(trigger||unitsKnown&&usableKnown) checks.push({name:'Residential EIA trigger',value:trigger?'EIA required':'Not triggered',state:'na',detail:'Scenario classification: ≥80 units or ≥4,000 m² usable area requires EIA. Approval is a separate process.'});
+    else checks.push(missing('Residential EIA trigger','Program needed','Enter total units and EIA usable area; either threshold can trigger EIA.'));
+  }else checks.push({name:'Office EIA review',value:'Outside scope',state:'scope',detail:'The location/use conditions of amended EIA item 27 require separate review.'});
+  if(validFootprint) return checks;
+  const dependsOnFootprint=new Set(['Scenario envelope','FAR 4:1','Supported gross area','BMA large building','Office use eligibility','Parking count']);
+  return checks.map(result=>dependsOnFootprint.has(result.name)?
+    missing(result.name,'Valid footprint needed','Correct the crossing or degenerate footprint before evaluating its area-dependent result.'):
+    result);
 }

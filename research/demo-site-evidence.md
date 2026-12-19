@@ -62,6 +62,16 @@ The inspected official BMA SEDBasemap building layers [18][bma18] and [29][bma29
 
 Until these gates are complete, the architecture should support `candidate`/`verified` site status and field-level `source-backed`/`seller-claimed`/`user-assumed`/`unknown` evidence. A source-backed rule is not a source-backed site input. Drawn geometry should never silently change the legal status of the underlying parcel.
 
+## Browser follow-up, 19 December 2026
+
+The [Tperty listing][listing] loaded in the browser. Its full visible text contains **listing number #1406767**, not a title-deed number; no title-deed or survey reference appears. It currently shows **฿25,000,000**, says it was posted 2 May 2025, and repeats the seller's **194 sq wah**, **approximately 25 × 29 m**, **5 m road**, and **ย.5-19** claims. These remain seller statements. The advertised 25 × 29 m rectangle is 725 m² while 194 sq wah is 776 m². Listing price/date are time-varying and irrelevant to the legal checks.
+
+All five listing photographs were inspected. [Photo 4](https://www.tperty.com/pic/publishPic/202505/202505022109221746194962712.jpg) depicts satellite imagery with red parcel-like lines and a yellow dashed candidate outline. It has **no readable title number, boundary coordinates, survey scale or issuing authority**; it cannot certify the parcel shape. The other four are road/ground photographs, not survey or road-right-of-way plans. The listing names broker ปาณชญา ศรีนวล and publicly gives **063-589-7422** / Line `paan.erathai` as contact details. No contact was made.
+
+The official BMA zoning app timed out in the shared browser; the Suan Luang district PDF returned a Cloudflare interstitial; DOL LandsMaps did not finish loading. Google searches for the listing plus `โฉนด` found duplicate advertisements but no deed number, and an exact-soi search restricted to `data.bangkok.go.th` found no indexed road record. Search-generated AI summaries were **not** accepted as evidence. These access limits do not establish absence of a government record.
+
+The next concrete request to the broker/owner is: “For listing #1406767, please provide the title-deed number and redacted title-plan image, a recent certified boundary survey with corner coordinates and area, and any official document establishing the frontage road's public status and legal right-of-way width. Is the land one title or several, and are there existing buildings or prior FAR rights tied to it?” With those records, the exact parcel and road can be checked at DOL/BMA; without them this candidate cannot receive site-specific Pass/Fail results.
+
 ## Sources
 
 - [Property listing][listing]: fetched full text, including coordinate, area, dimensions, road wording and claimed subzone. Marketing use claims were not accepted as legal permission.

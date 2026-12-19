@@ -46,13 +46,15 @@ describe('parcel and massing',()=>{
       expect(checks.find(c=>c.name==='Road and zoning evidence')?.state).toBe('conditional');
     }
   });
-  it('keeps the valid wider concept when a small plot makes the narrower footprint too small',()=>{
+  it('keeps two distinct valid concepts when a small plot can fit both',()=>{
     const plot=metric([[0,0],[8,0],[8,8],[0,8]]);
     const options=generate(plot,0);
-    expect(options).toHaveLength(1);
+    expect(options).toHaveLength(2);
     expect(options[0].name).toBe('Wider · lower');
     expect(validatePlot(options[0].footprint)).toBeNull();
-    expect(area(options[0].footprint)*0.72**2).toBeLessThan(30);
+    expect(validatePlot(options[1].footprint)).toBeNull();
+    expect(area(options[1].footprint)).toBeGreaterThanOrEqual(30);
+    expect(area(options[1].footprint)).toBeLessThan(area(options[0].footprint));
   });
   it('caps generated concepts on larger plots to the gross and residential ground budgets',()=>{
     for(const side of [55,100]) {
