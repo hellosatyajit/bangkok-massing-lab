@@ -1,28 +1,29 @@
 import {area, emptyProgram, generate, type Point, type Scenario, type Use} from './engine';
 
-// Illustrative user-drawn gap among mapped context features, not a parcel survey.
+// Illustrative gap within recorded R5-18, not a parcel survey. Shifted in UTM
+// from the original example after official zoning exposed a boundary crossing.
 export const primaryPlot: Point[] = [
-  [100.6330876,13.7519782],
-  [100.6333618,13.7520066],
-  [100.6333902,13.7520822],
-  [100.6333524,13.7522145],
-  [100.6332578,13.7522618],
-  [100.6330876,13.752224],
-  [100.6330498,13.75212],
+  [100.63327027243223,13.751651589307048],
+  [100.63354447204561,13.75167998914433],
+  [100.6335728720502,13.751755589123048],
+  [100.63353507218721,13.751887889137173],
+  [100.63344047235566,13.751935189189833],
+  [100.63327027258326,13.751897389292067],
+  [100.63323247257506,13.751793389320596],
 ];
 export const primaryUse: Use = 'residential';
 export const primaryScenario: Scenario = {
-  // Edge 0 faces the nearest mapped vehicular road, OSM way/1201405674.
+  // No eligible BMA road match at this edge; width/frontage remain assumptions.
   frontageEdge:0, roadWidth:8, otherClearance:3, openGround:true,
   officeAllFloors:true, roadNetwork:'yes', station:'no',
 };
 export const primaryProvenance = {
   label:'Illustrative user-drawn gap, not a verified cadastral boundary',
-  method:'Seven illustrative corners placed in a gap among OpenStreetMap context features; no cadastral, ownership or survey verification.',
-  contextUrl:'https://www.openstreetmap.org/#map=19/13.75212/100.63322',
-  contextAttribution:'© OpenStreetMap contributors; ODbL. Context geometry retrieved 2026-12-19; building heights are estimated at 6 m.',
-  zone:'R5 selected for this study; containment and overlays unverified',
-  road:'8 m width and edge 0 frontage are scenario assumptions. The nearby OSM road centerline is not a measured legal ROW.',
+  method:'Seven illustrative corners positioned within recorded R5-18, without overlap with recorded BMA building footprints. No cadastral, ownership or survey verification.',
+  contextUrl:'https://www.openstreetmap.org/#map=19/13.7518/100.6334',
+  contextAttribution:'BMA City Planning GIS acquired 2026-12-19; height estimates and source-quality exclusions disclosed. OpenStreetMap / OpenFreeMap provide fallback context.',
+  zone:'Within recorded ย.๕-๑๘ (R5-18) in the acquired GIS snapshot; overlays and authority verification remain unresolved',
+  road:'8 m width and edge 0 frontage are scenario assumptions; no eligible BMA road match was found. Legal frontage and ROW remain unverified.',
   access:'Qualifying road network assumed yes and eligible station assumed no; neither is a verified site fact.',
   program:'Unit counts, usable area, planting and parking counts are illustrative. Residual ground is assumed to qualify as open area; measured open-area fields remain blank.',
 };
@@ -59,8 +60,8 @@ export const representativeProvenance = {
   method:'Manual visual trace of a wooded patch east of Rama IX Soi 57/2; WGS84 map context-menu coordinates. No claim that this matches listing 1406767.',
   imageryUrl:'https://www.google.com/maps/@13.745312,100.637432,232m/data=!3m1!1e3',
   imageryAttribution:'Google Maps; imagery ©2026 Airbus, CNES / Airbus, Maxar Technologies. Capture date is not imagery acquisition date.',
-  zone:'R5 selected for this study; claimed Y5-19 containment and overlays unverified',
-  road:'5 m starting width is a nearby seller claim adopted as a scenario assumption, not a measured legal ROW.',
+  zone:'Within recorded ย.๕-๑๙ (R5-19) in the acquired GIS snapshot; overlays and authority verification remain unresolved',
+  road:'The 5 m starting scenario is corroborated by the BMA road-width record for Soi 57/2; this does not certify legal frontage or ROW.',
   access:'Qualifying road network assumed yes and eligible station assumed no to isolate the width test. Neither is a verified site fact.',
 };
 

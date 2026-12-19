@@ -4,8 +4,8 @@ import contextMethodUrl from '../research/context-demo.md?url&no-inline';
 
 export const demoSite = {
   name: 'Hua Mak illustrative residential plot',
-  center: [100.63322, 13.75212] as [number, number],
-  description: 'Illustrative seven-corner user-drawn gap among real OpenStreetMap context footprints. No cadastral boundary or R5 containment is verified. R5, 8 m road width, qualifying open ground and residential program are study assumptions; edit the corners and inputs to explore.',
+  center: [100.6334, 13.7518] as [number, number],
+  description: 'Illustrative seven-corner gap screened within recorded R5-18 and outside recorded BMA building footprints. It is not a cadastral boundary or a verified vacant parcel. The unmatched 8 m road, qualifying open ground and residential program remain study assumptions; edit the corners and inputs to explore.',
   sources: [
     { label: 'OpenStreetMap context — roads and building footprints', url: primaryProvenance.contextUrl },
     { label: 'Context sources, estimated heights and illustrative geometry assumptions', url: contextMethodUrl },

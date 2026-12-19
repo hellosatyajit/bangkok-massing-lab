@@ -424,7 +424,8 @@ try {
   await page.locator('#context-status').getByText(/Building context hidden/).waitFor();
   assert.equal(await page.evaluate(() => window.studyMap.getLayoutProperty('local-context-buildings', 'visibility')), 'none');
   await page.locator('#toggle-context').check();
-  await page.locator('#context-status').getByText(/Local OSM buildings visible/).waitFor();
+  await page.locator('#context-status').getByText(/Official GIS buildings visible/).waitFor();
+  assert.equal(await page.evaluate(() => window.studyMap.getLayoutProperty('official-buildings-extrusion', 'visibility')), 'visible');
   const primaryDownloadPromise = page.waitForEvent('download');
   await page.locator('#export').click();
   const primaryDownload = await primaryDownloadPromise;

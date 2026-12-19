@@ -5,9 +5,12 @@
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
+    "data:official": "node scripts/import-official-site.mjs",
+    "test:official-import": "node --test scripts/import-official-site.check.mjs",
     "test:browser": "node tests/browser.mjs",
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test:official-browser": "node tests/official-site-browser.mjs"
   },
   "keywords": [],
   "author": "",

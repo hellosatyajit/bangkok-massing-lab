@@ -7,6 +7,7 @@ import {mountEvidencePanel,type EvidenceField} from './evidence-panel';
 import {demoSite,ruleSource} from './sources';
 import {primaryPlot,primaryScenario,primaryUse,primaryOptions,representativePlot,representativeScenario,narrowRoadOptions,plotProvenance} from './demo';
 import {installLocalContext,setLocalContextVisible} from './context-layer';
+import {mountOfficialSitePanel,installOfficialSiteContext,setOfficialSiteContextVisible} from './official-site-panel';
 import {contextAttribution,contextBounds,contextDataUrl,contextLicense} from './context';
 import studyMethodText from '../research/pass-fail-evidence-spec.md?raw';
 import {area,displayArea,edgeEnvelope,envelopeSlices,emptyProgram,evaluateScenario,generate,polygon,roadInset,toMeters,toLngLat,validatePlot,type EvidenceChoice,type Option,type Point,type Program,type Quantity,type Scenario,type Use} from './engine';
@@ -39,7 +40,7 @@ const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=`<header class="workspace-header"><div class="brand"><small>GENERAL MACHINES / FEASIBILITY STUDY</small><h1>Bangkok Massing Lab</h1></div><div class="header-actions"><p id="persistence-status" class="note" role="status"></p><button id="export" disabled>Export study</button></div></header>
 <main class="workspace"><details class="controls-panel" open><summary class="panel-toggle">Study controls <span>Site · Building · Assumptions</span></summary><aside class="sidebar" aria-label="Study inputs">
 <div class="panel-heading"><div class="eyebrow">STUDY INPUTS</div><span class="tag">ย.5 · R5</span></div><p class="assumption-notice">Scenario study · site facts and legal compliance remain unverified.</p>
-<details class="input-group" open><summary>01 / Site</summary><div class="group-content"><div class="section-title"><h3>Plot &amp; access</h3><button id="draw">Draw plot</button></div><p class="hint">Click corners, then finish. Drag corners to adjust.</p><div class="actions"><button id="finish">Finish plot</button><button id="undo">Undo corner</button><button id="clear">Clear</button></div><button id="demo">Load fitting example</button><button id="narrow-demo">Narrow-road test</button><p id="plot-provenance" class="note"></p><details class="help-details"><summary>Example plot &amp; zoning basis</summary><p id="demo-description"></p><div id="demo-links"></div><p class="note">Both examples replace the current study. The fitting example uses an illustrative residential program and an 8 m road. The narrow-road test retains office concepts at a 5 m starting width; change the road to 12 m to recheck them. Both assume a qualifying road network and no station exception; these inputs remain editable.</p><p class="note">R5 is the supported zone. Choose a plot for this zone; containment and overlays are not automatically verified.</p></details><label hidden>Study zone<select id="zone"><option value="R5">ย.5 · R5 — assumed</option></select></label><label>Assumed road width <span id="road-value"></span><input id="road" type="range" min="3" max="24" step="0.5"></label><p class="note">Exploration input; right of way is unverified.</p><label>Frontage edge<select id="frontage"></select></label></div></details>
+<details class="input-group" open><summary>01 / Site</summary><div class="group-content"><div class="section-title"><h3>Plot &amp; access</h3><button id="draw">Draw plot</button></div><p class="hint">Click corners, then finish. Drag corners to adjust.</p><div class="actions"><button id="finish">Finish plot</button><button id="undo">Undo corner</button><button id="clear">Clear</button></div><button id="demo">Load fitting example</button><button id="narrow-demo">Narrow-road test</button><p id="plot-provenance" class="note"></p><details class="help-details"><summary>Example plot &amp; zoning basis</summary><p id="demo-description"></p><div id="demo-links"></div><p class="note">Both examples replace the current study. The fitting example uses an illustrative residential program and an 8 m road. The narrow-road test retains office concepts at a 5 m starting width; change the road to 12 m to recheck them. Both assume a qualifying road network and no station exception; these inputs remain editable.</p><p class="note">R5 is the supported zone. Mapped containment is screened when official data is available; authority verification and overlay review remain necessary.</p></details><label hidden>Study zone<select id="zone"><option value="R5">ย.5 · R5 — assumed</option></select></label><label>Assumed road width <span id="road-value"></span><input id="road" type="range" min="3" max="24" step="0.5"></label><p class="note">Exploration input; right of way is unverified.</p><label>Frontage edge<select id="frontage"></select></label><section id="official-site-evidence" class="official-site-evidence" aria-label="Mapped site evidence" aria-live="polite"></section></div></details>
 <details class="input-group" open><summary>02 / Building</summary><div class="group-content"><label>Building use<select id="use"><option value="residential">Collective residential</option><option value="office">Ordinary office · conditional</option></select></label><p class="note">Select a concept in Results, then adjust its floors, height and design areas here.</p><label class="check-label"><input id="office-all-floors" type="checkbox">All shown floor area operates as office</label><p class="note">A measured office operating area entered below overrides this assumption.</p><div id="design-controls"></div></div></details>
 <details class="input-group"><summary>03 / Assumptions</summary><div class="group-content"><details class="help-details"><summary>How clearances &amp; open area work</summary><p class="note">Choose the frontage segment. Road width sets its study clearance; other edges use the clearance below. These are editable assumptions, not certified setbacks.</p><p class="note">The open-ground assumption is a fallback only when measured OSR or BMA open area is blank. Use only if all unbuilt ground qualifies.</p></details><label>Other-edge clearance, m<input id="other-clearance" type="number" min="0" max="10" step="0.5"></label><label class="check-label"><input id="open-ground" type="checkbox">All unbuilt ground is uncovered qualifying open area</label><label>Public road and §36 network conditions<select id="road-network"><option value="unknown">Unknown</option><option value="yes">Assume yes</option><option value="no">Assume no</option></select></label><label>Eligible station within 500 m of platform<select id="station"><option value="unknown">Unknown</option><option value="yes">Assume yes</option><option value="no">Assume no</option></select></label></div></details></aside></details>
 <div class="map-wrap" aria-label="Site and building map"><div id="map"></div><div class="map-toolbar" role="group" aria-label="Map display"><button id="view-2d" type="button" aria-pressed="false">2D</button><button id="view-3d" type="button" aria-pressed="true">3D</button><button id="fit-site" type="button">Fit site</button><label><input id="toggle-envelope" type="checkbox" checked>Envelope</label><label><input id="toggle-context" type="checkbox" checked>Context</label></div><details id="envelope-note" class="envelope-note" hidden><summary>Envelope assumptions</summary><p>Assumed straight public road aligned with the selected frontage; road and building share a height datum. Blue envelope: stepped 0.5 m approximation, capped at 22.9 m for display scope only — not a legal maximum. Road guides are assumed boundaries and centerline.</p></details><div class="context-status"><div id="context-status" role="status" aria-live="polite">Map context loading</div><details id="context-diagnostics"><summary>Context details</summary><p id="context-counts">Visible feature counts pending.</p></details></div><div class="map-banner" id="banner">Choose Draw plot to begin</div><div class="map-key"><span><i class="key parcel"></i>Plot boundary</span><span><i class="key front"></i>Assumed frontage</span><span><i class="key envelope"></i>Study envelope</span><span><i class="key mass"></i>Proposed building</span></div><div class="attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a> · <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a></div></div>
@@ -48,6 +49,7 @@ const q=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const escapeHtml=(value:unknown)=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 let map:maplibregl.Map|undefined;
 let contextError=false;
+let officialContextError=false;
 let localContextState:'loading'|'loaded'|'failed'='loading';
 let unscopedContextError=false;
 const failedContextTiles=new Set<string>();
@@ -79,7 +81,7 @@ try {
 } catch { contextError=true;unscopedContextError=true; }
 function updateContext(){
   const output=q<HTMLElement>('context-status'),diagnostics=q<HTMLElement>('context-counts');
-  const failure=`${contextError?' · Map resources failed; coverage may be partial':''}${localContextState==='failed'?' · Local context failed to load':''}`;
+  const failure=`${officialContextError?' · Official map overlay unavailable; see Site screening':''}${contextError?' · Map resources failed; coverage may be partial':''}${localContextState==='failed'?' · Local context failed to load':''}`;
   if(!map){output.textContent='Map context unavailable'+failure;return;}
   if(!map.isStyleLoaded()){output.textContent='Map context loading'+failure;return;}
   try {
@@ -98,10 +100,11 @@ function updateContext(){
       if(id)seenIds.add(id);seenGeometry.add(geometry);
       (local?(kind==='building'?localBuildings:localRoads):(kind==='building'?buildings:roads)).add(id??geometry);
     }
+    const officialBuildings=map.getLayer('official-buildings-extrusion')?new Set(map.queryRenderedFeatures({layers:['official-buildings-extrusion']}).map(feature=>JSON.stringify([feature.id,feature.geometry]))).size:0;
     const visible=q<HTMLInputElement>('toggle-context').checked;
-    const status=!visible?'Building context hidden':localBuildings.size?'Local OSM buildings visible · Heights estimated at 6 m':buildings.size?'Basemap buildings visible · Heights unverified':'No building context visible in this view';
+    const status=!visible?'Building context hidden':officialBuildings?'Official GIS buildings visible · Heights use recorded or estimated values':localBuildings.size?'Local OSM buildings visible · Heights estimated at 6 m':buildings.size?'Basemap buildings visible · Heights unverified':'No building context visible in this view';
     output.textContent=status+(localContextState==='loading'?' · Local context loading':'')+failure;
-    diagnostics.textContent=`Visible features: local OSM ${localBuildings.size} buildings / ${localRoads.size} roads; OpenFreeMap ${buildings.size} buildings / ${roads.size} roads. Counts are deduplicated within each source, not added across sources. Basemap buildings inside the local dataset extent are suppressed. Local dataset ${localContextState}; ${map.areTilesLoaded()?'map tiles loaded':'map tiles loading'}. Local heights are estimates, not surveyed.`;
+    diagnostics.textContent=`Visible features: official GIS ${officialBuildings} buildings; local OSM ${localBuildings.size} buildings / ${localRoads.size} roads; OpenFreeMap ${buildings.size} buildings / ${roads.size} roads. Counts are deduplicated within each source, not added across sources. Basemap buildings inside the local dataset extent are suppressed. Local dataset ${localContextState}; ${map.areTilesLoaded()?'map tiles loaded':'map tiles loading'}. Local heights are estimates, not surveyed. Official building height basis is available by clicking a building; estimates are context only. When official building data is present, OSM/basemap duplicates wholly inside its bounds are suppressed.`;
   } catch {output.textContent='Map context unavailable'+failure;}
 }
 map?.on('error',event=>{const key=contextTileKey(event);if(key)failedContextTiles.add(key);else unscopedContextError=true;contextError=true;updateContext()});
@@ -110,6 +113,21 @@ map?.on('idle',updateContext);
 map?.on('moveend',updateContext);
 q<HTMLElement>('demo-description').textContent=demoSite.description;
 for(const source of demoSite.sources){const link=document.createElement('a');link.href=source.url;link.textContent=source.label;link.target='_blank';link.rel='noopener noreferrer';q<HTMLElement>('demo-links').append(link);}
+const officialPanel=mountOfficialSitePanel(q<HTMLElement>('official-site-evidence'),()=>({plot:state.plot,frontageEdge:state.scenario.frontageEdge}),(screening,data)=>{
+  const road=screening.road;
+  if(road.status!=='row'||road.width===null||!Number.isFinite(road.width)||road.width<3||road.width>24)return;
+  state.scenario.roadWidth=road.width;
+  state.evidence['site:roadWidth']={kind:'official-GIS-screening',issuer:'Bangkok Metropolitan Administration GIS',reference:`Mapped road right-of-way width${road.name?` · ${road.name}`:''}`,date:data.retrievedAt?.slice(0,10)||'',url:road.sourceUrl||'',notes:`Explicitly applied mapped width ${road.width} m to frontage edge ${state.scenario.frontageEdge+1}. GIS screening is not legal right-of-way proof; public road/network conditions and station eligibility remain unverified.`,binding:evidenceBinding({plot:state.plot,frontage:state.scenario.frontageEdge,value:road.width})};
+  sync('untouched');
+},()=>{installOfficialContext();updateContext();});
+function installOfficialContext(){
+  if(!map)return;
+  try{installOfficialSiteContext(map,officialPanel.getData(),q<HTMLInputElement>('toggle-context').checked);officialContextError=false;}catch{officialContextError=true;}
+  if(officialPanel.getData()?.status==='ready'&&!document.getElementById('bma-attribution')){
+    const credit=document.createElement('a');credit.id='bma-attribution';credit.href='https://cpudgiapp.bangkok.go.th/bma-gi/gis-service/home';credit.textContent=' · BMA City Planning GIS';credit.target='_blank';credit.rel='noopener noreferrer';
+    document.querySelector('.attribution')?.append(credit);
+  }
+}
 const evidencePanel=mountEvidencePanel(q<HTMLElement>('evidence'),(key,record)=>{if(record)state.evidence[key]=record;else delete state.evidence[key];sync(false)});
 const programLabels:Record<keyof Program,string>={osrOpenArea:'Measured qualifying OSR open area',bmaOpenArea:'Measured qualifying BMA open area',plantingArea:'Permeable planted area',officeOperatingArea:'Office operating area',officeWorkArea:'Office working-room area',residentialUnits:'Residential units',largeUnits:'Units ≥60 m²',usableArea:'EIA usable area',parkingSpaces:'Proposed parking spaces'};
 const siteKeys=new Set(['plot','zoning','roadWidth','roadNetwork','station','otherClearance']);
@@ -164,11 +182,13 @@ function updateMapDisplay(){
   q<HTMLButtonElement>('view-3d').setAttribute('aria-pressed',String(!flat));
   for(const [id,visible] of [['envelope-fill',envelope&&flat],['envelope-extrusion',envelope&&!flat]] as const)if(map.getLayer(id))map.setLayoutProperty(id,'visibility',visible?'visible':'none');
   setLocalContextVisible(map,q<HTMLInputElement>('toggle-context').checked);
+  setOfficialSiteContextVisible(map,q<HTMLInputElement>('toggle-context').checked);
 }
 const numericInput=(field:keyof Program,label:string,value:Quantity|undefined,step='1')=>`<label>${label}<input data-program="${field}" type="number" min="0" step="${step}" value="${typeof value==='number'?value:''}" ${value==='invalid'?'aria-invalid="true"':''} placeholder="Enter value">${value==='invalid'?`<span role="alert">Invalid numeric input. Enter a finite number or clear this field.</span><button type="button" data-clear-program="${field}">Clear invalid input</button>`:''}</label>`;
 function sync(regenerate:'all'|'untouched'|false=false,preserveMarkers=false){
   state.error=state.plot.length>=3?validatePlot(state.plot):null;
   if(state.plot.length) state.scenario.frontageEdge=Math.min(state.scenario.frontageEdge,state.plot.length-1);
+  officialPanel.update();
   if(regenerate && state.plot.length>=3 && !state.error){
     if(regenerate==='untouched') state.programsByUse[state.use]={...state.programsByUse[state.use],...Object.fromEntries(state.options.map(o=>[o.name,o.program||emptyProgram()]))};
     const selectedName=state.options[state.selected]?.name;
@@ -218,7 +238,8 @@ function sync(regenerate:'all'|'untouched'|false=false,preserveMarkers=false){
   }
   q<HTMLElement>('banner').textContent=state.error|| (state.draw?'Click map to place corners':valid?'Scenario massing · legal site facts need verification':'Choose Draw plot to begin');
   q<HTMLElement>('plot-provenance').textContent=valid?plotProvenance(state.plot).label:'';
-  q<HTMLElement>('road-value').textContent=`${state.scenario.roadWidth.toFixed(1)} m`;
+  q<HTMLElement>('road-value').textContent=`${Number.isInteger(state.scenario.roadWidth*2)?state.scenario.roadWidth.toFixed(1):state.scenario.roadWidth} m`;
+  q<HTMLInputElement>('road').step=Number.isInteger(state.scenario.roadWidth*2)?'0.5':'any';
   q<HTMLInputElement>('road').value=String(state.scenario.roadWidth);q<HTMLSelectElement>('use').value=state.use;
   q<HTMLSelectElement>('frontage').innerHTML=state.plot.map((_,i)=>`<option value="${i}">Edge ${i+1} · corner ${i+1} → ${(i+1)%state.plot.length+1}</option>`).join('')||'<option value="0">Draw a plot first</option>';
   q<HTMLSelectElement>('frontage').value=String(state.scenario.frontageEdge);
@@ -297,7 +318,8 @@ map?.on('load',()=>{
   map?.addLayer({id:'frontage-line',type:'line',source:'frontage',paint:{'line-color':'#d27827','line-width':6}});
   sync(false);
   updateMapDisplay();
-  void installLocalContext(map!).then(()=>{localContextState='loaded';updateMapDisplay();updateContext();}).catch(()=>{localContextState='failed';updateContext();});
+  installOfficialContext();
+  void installLocalContext(map!).then(()=>{localContextState='loaded';installOfficialContext();updateMapDisplay();updateContext();}).catch(()=>{localContextState='failed';updateContext();});
 });
 map?.on('pitchend',updateMapDisplay);
 q<HTMLButtonElement>('view-2d').onclick=()=>map?.easeTo({pitch:0});
@@ -322,7 +344,7 @@ q<HTMLButtonElement>('finish').onclick=()=>{const wasDrawing=state.draw;state.dr
 q<HTMLButtonElement>('undo').onclick=()=>{state.plot.pop();sync(state.draw?false:'untouched')};
 q<HTMLButtonElement>('clear').onclick=()=>{state={...initial,evidence:state.evidence,scenario:{...initialScenario},programsByUse:{residential:{},office:{}},edited:{}};sync(false)};
 q<HTMLSelectElement>('use').onchange=e=>{state.programsByUse[state.use]={...state.programsByUse[state.use],...Object.fromEntries(state.options.map(o=>[o.name,o.program||emptyProgram()]))};state.use=(e.target as HTMLSelectElement).value as Use;sync('all')};
-q<HTMLInputElement>('road').oninput=e=>{state.scenario.roadWidth=Number((e.target as HTMLInputElement).value);sync('untouched')};
+q<HTMLInputElement>('road').oninput=e=>{state.scenario.roadWidth=Math.round(Number((e.target as HTMLInputElement).value)*2)/2;sync('untouched')};
 q<HTMLSelectElement>('frontage').onchange=e=>{state.scenario.frontageEdge=Number((e.target as HTMLSelectElement).value);sync('untouched')};
 q<HTMLInputElement>('other-clearance').onchange=e=>{state.scenario.otherClearance=Math.max(0,Math.min(10,Number((e.target as HTMLInputElement).value)||0));sync('untouched')};
 q<HTMLInputElement>('open-ground').onchange=e=>{state.scenario.openGround=(e.target as HTMLInputElement).checked;sync(false)};
@@ -348,9 +370,10 @@ q<HTMLButtonElement>('narrow-demo').onclick=()=>loadExample(true);
 q<HTMLButtonElement>('export').onclick=()=>{
   if(validatePlot(state.plot))return;
   const concepts=state.options.map(option=>({...option,checks:evaluateScenario(state.plot,option,state.use,state.scenario).map(check=>{const source=ruleSource(check.name);return {...check,source:{...source,url:new URL(source.url,window.location.href).href},evidenceSummary:evidenceSummary(source.inputs,option)};})}));
-  const report={schemaVersion:1,timestamp:new Date().toISOString(),plot:state.plot,zone:'R5',plotProvenance:plotProvenance(state.plot),use:state.use,scenario:state.scenario,selectedConcept:state.selected,concepts,programs:state.programsByUse,evidence:state.evidence,currentEvidenceFields:state.options.map(option=>({concept:option.name,fields:evidenceFields(option)})),sources:[...demoSite.sources.map(source=>({...source,url:new URL(source.url,window.location.href).href})),...Array.from(new Map(concepts.flatMap(option=>option.checks.map(check=>[check.source.url,check.source] as const))).values())],context:{dataset:new URL(contextDataUrl,window.location.href).href,source:`https://api.openstreetmap.org/api/0.6/map?bbox=${contextBounds[0].join(',')},${contextBounds[1].join(',')}`,retrieved:'2026-12-19',attribution:contextAttribution,license:contextLicense,heightEstimate:{meters:6,basis:'Unknown building heights estimated; not surveyed'},loadStatus:localContextState},studyMethod:{document:'research/pass-fail-evidence-spec.md',text:studyMethodText},limits:['Scenario screening only; no legal approval or authenticated evidence.','Drawn plots are not surveyed title boundaries; R5 containment and overlays require verification.','Source-recorded means metadata supplied, not source authentication or legal verification.','Local OpenStreetMap building heights are estimated at 6 m, not surveyed. OpenFreeMap tile heights are unverified; context status describes the current view only.','Repeated floor plates and declared heights are study assumptions; legal area, height, setbacks, access, parking layout and applicable authority review remain necessary.']};
+  const report={schemaVersion:1,timestamp:new Date().toISOString(),plot:state.plot,zone:'R5',plotProvenance:plotProvenance(state.plot),officialSite:officialPanel.export(),use:state.use,scenario:state.scenario,selectedConcept:state.selected,concepts,programs:state.programsByUse,evidence:state.evidence,currentEvidenceFields:state.options.map(option=>({concept:option.name,fields:evidenceFields(option)})),sources:[...officialPanel.export().sources.map(source=>({...source,label:`BMA ${source.id}`})),...demoSite.sources.map(source=>({...source,url:new URL(source.url,window.location.href).href})),...Array.from(new Map(concepts.flatMap(option=>option.checks.map(check=>[check.source.url,check.source] as const))).values())],context:{dataset:new URL(contextDataUrl,window.location.href).href,source:`https://api.openstreetmap.org/api/0.6/map?bbox=${contextBounds[0].join(',')},${contextBounds[1].join(',')}`,retrieved:'2026-12-19',attribution:contextAttribution,license:contextLicense,heightEstimate:{meters:6,basis:'Unknown building heights estimated; not surveyed'},loadStatus:localContextState},studyMethod:{document:'research/pass-fail-evidence-spec.md',text:studyMethodText},limits:['Scenario screening only; no legal approval or authenticated evidence.','Drawn plots are not surveyed title boundaries; mapped R5 containment screening, when available, does not replace authority verification or overlay review.','Source-recorded means metadata supplied, not source authentication or legal verification.','Local OpenStreetMap building heights are estimated at 6 m, not surveyed. OpenFreeMap tile heights are unverified; context status describes the current view only.','Repeated floor plates and declared heights are study assumptions; legal area, height, setbacks, access, parking layout and applicable authority review remain necessary.']};
   const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
   const link=document.createElement('a');link.href=url;link.download=`bangkok-massing-study-${new Date().toISOString().slice(0,10)}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 sync(false);
 updateContext();
+void officialPanel.load();
