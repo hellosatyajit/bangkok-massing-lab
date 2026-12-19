@@ -23,7 +23,7 @@ export function mountOfficialSitePanel(root:HTMLElement,getInput:()=>SiteInput,a
     renderKey=key;
     root.replaceChildren();
     const title=document.createElement('h3');title.textContent='Mapped site evidence';root.append(title);
-    paragraph(root,'Official GIS screening supports a study; it does not authenticate title boundaries, legal right of way or authority approval.');
+    paragraph(root,'Automatic frontage and ROW width follow mapped road access where unambiguous. Official GIS screening supports a study; it does not authenticate title boundaries, legal right of way or authority approval.');
     if(loadStatus==='loading'){paragraph(root,'Loading official mapped evidence…','note official-status');return;}
     if(loadStatus==='failed'||!data){paragraph(root,`Official mapped evidence unavailable. ${error} OSM map context remains independent.`,'note official-status');return;}
     const screening=derive()!;
@@ -38,7 +38,7 @@ export function mountOfficialSitePanel(root:HTMLElement,getInput:()=>SiteInput,a
     if(road.sourceUrl)sourceLink(root,road.sourceUrl,'Road layer source ↗');
     const canApply=road.status==='row'&&road.width!==null&&Number.isFinite(road.width)&&road.width>=3&&road.width<=24;
     if(canApply){
-      const button=document.createElement('button');button.type='button';button.id='apply-official-road';button.textContent=`Use mapped ROW width · ${road.width} m`;
+      const button=document.createElement('button');button.type='button';button.id='apply-official-road';button.textContent=`Use mapped ROW · ${road.width} m`;
       button.onclick=()=>{
         // A click may arrive after an edit or asynchronous data load. Re-derive and
         // compare against the displayed input before applying its exact value.
@@ -47,7 +47,7 @@ export function mountOfficialSitePanel(root:HTMLElement,getInput:()=>SiteInput,a
         if(data&&current?.road.status==='row'&&current.road.width===road.width)apply(current,data);
       };
       root.append(button);
-      paragraph(root,'Apply explicitly as official-GIS-screening evidence. Public-road/network conditions and station eligibility remain separate assumptions.');
+      paragraph(root,'Automatic width follows the selected frontage using mapped ROW evidence. Use this button to restore Automatic width. Public-road/network conditions and station eligibility remain separate assumptions.');
     }else if(road.status==='row'&&road.width!==null)paragraph(root,'Mapped width is outside the study input range of 3–24 m; it cannot be applied.');
     paragraph(root,`Retrieved: ${data.retrievedAt||'No successful retrieval'}`);
     const details=document.createElement('details');details.className='help-details';const summary=document.createElement('summary');summary.textContent='Official layer sources';details.append(summary);

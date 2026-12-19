@@ -33,7 +33,7 @@ try{
 
   let fixture=ready();
   await page.route('**/data/official-site.json',route=>route.fulfill({json:fixture}));
-  await page.addInitScript(plot=>localStorage.setItem('bangkok-massing-v1',JSON.stringify({plot,scenario:{frontageEdge:0,roadWidth:8}})),plot);
+  await page.addInitScript(plot=>localStorage.setItem('bangkok-massing-v1',JSON.stringify({plot,frontageMode:'manual',roadWidthMode:'manual',scenario:{frontageEdge:0,roadWidth:8}})),plot);
   await page.reload();
   await page.locator('#apply-official-road').waitFor();
   assert.equal(await panel.locator('img').count(),0,'Source strings must render as text');
@@ -41,13 +41,20 @@ try{
   await page.locator('#apply-official-road').click();
   assert.equal(await page.locator('#road').inputValue(),'10.37','Mapped ROW must retain its exact value');
   let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('bangkok-massing-v1')));
-  assert.equal(saved.scenario.roadWidth,10.37);assert.equal(saved.evidence['site:roadWidth'].kind,'official-GIS-screening');
-  assert.equal(saved.evidence['site:roadWidth'].url,source);assert.equal(saved.evidence['site:roadWidth'].date,'2026-12-19');
+  assert.equal(saved.scenario.roadWidth,10.37);assert.equal(saved.roadWidthMode,'auto','Applying mapped ROW restores automatic width');
   assert.equal(saved.scenario.roadNetwork,'unknown');assert.equal(saved.scenario.station,'unknown');
   const downloadPromise=page.waitForEvent('download');await page.locator('#export').click();
   const download=await downloadPromise;const stream=await download.createReadStream();let json='';for await(const chunk of stream)json+=chunk;const report=JSON.parse(json);
+  assert.equal(report.evidence['site:roadWidth'].kind,'official-GIS-screening');
+  assert.equal(report.evidence['site:roadWidth'].url,source);assert.equal(report.evidence['site:roadWidth'].date,'2026-12-19');
   assert.equal(report.officialSite.screening.road.width,10.37);assert.equal(report.officialSite.screening.zone.status,'inside');assert.equal(report.officialSite.sources[0].url,source);
   assert(report.sources.some(item=>item.url===source));
+
+  // User-authored records are retained as stale when their binding changes.
+  await page.locator('.inspector-disclosure').filter({hasText:'Evidence records'}).locator(':scope > summary').click();
+  await page.locator('#evidence-field').selectOption('site:roadWidth');
+  await page.locator('#evidence-kind').selectOption('user-assumed');
+  await page.locator('#evidence-save').click();
 
   // Capture the actual app map through its existing GeoJSON updates.
   await page.evaluate(async()=>{
@@ -78,7 +85,7 @@ try{
   await page.reload();await page.getByText('Mapped surface width: 10.37 m',{exact:false}).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   fixture=ready();fixture.roads.features.push({...structuredClone(fixture.roads.features[0]),properties:{sourceLayer:source,ROAD_WIDTH:11,ROAD_NAME:'Other equally near road'}});
   fixture.sources[0].featureCount=4;
-  await page.reload();await page.getByText(/Multiple roads are similarly close/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
+  await page.reload();await page.getByText(/Multiple roads (?:or conflicting width records )?are similarly close/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   fixture=ready();fixture.roads.features[0].properties.ROAD_WIDTH=24.1;
   await page.reload();await page.getByText(/outside the study input range/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   fixture=ready();fixture.zones.features=[poly([[100.629,13.739],[100.6302,13.739],[100.6302,13.742],[100.629,13.742]],{LUP_ZONE:'R5'})];

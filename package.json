@@ -10,7 +10,8 @@
     "test:browser": "node tests/browser.mjs",
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test:official-browser": "node tests/official-site-browser.mjs"
+    "test:official-browser": "node tests/official-site-browser.mjs",
+    "test:auto-road-browser": "node tests/auto-road-browser.mjs"
   },
   "keywords": [],
   "author": "",

@@ -46,6 +46,9 @@ try {
     await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
   }
   await page.getByRole('button', { name: 'Finish plot' }).click();
+  // This suite exercises explicit scenario inputs; automatic resolution has its own suite.
+  await page.locator('#frontage-mode').selectOption('manual');
+  await page.locator('#road-width-mode').selectOption('manual');
 
   await page.waitForFunction(() =>
     document.querySelectorAll('#concepts .concept').length === 2 &&
@@ -454,6 +457,10 @@ try {
   await instrumentMap();
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#narrow-demo').click();
+  assert.equal((await savedState()).frontageMode, 'auto');
+  assert.equal((await savedState()).roadWidthMode, 'auto');
+  await page.locator('#frontage').selectOption('6');
+  await setRoadWidth(5);
   const demoState = await savedState();
   assert.equal(demoState.plot.length, 7);
   assert.equal(demoState.scenario.frontageEdge, 6);

@@ -108,49 +108,136 @@ function roadWidth(feature: GeoJSON.Feature): {width: number | null; status: 'ro
   return {width: null, status: 'missing-width'};
 }
 
-function screenRoad(data: OfficialSiteData, plot: Point[], frontageEdge: number): OfficialSiteScreening['road'] {
-  const empty: OfficialSiteScreening['road'] = {status: 'none', label: 'No nearby parallel road found for the selected frontage', width: null, name: '', sourceUrl: ''};
-  if (!Number.isInteger(frontageEdge) || frontageEdge < 0 || frontageEdge >= plot.length) return {...empty, label: 'Select a valid frontage edge'};
-  const a = toMeters(plot[frontageEdge]), b = toMeters(plot[(frontageEdge + 1) % plot.length]);
-  const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
-  const midpoint: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const candidates = new Map<string, OfficialSiteScreening['road'] & {distanceMeters: number}>();
-  data.roads.features.forEach((feature, index) => {
+type RoadEvidence = OfficialSiteScreening['road'] & {distanceMeters: number; identity: string; evidence: string};
+type MetricRoad = {road: Omit<RoadEvidence, 'distanceMeters'>; segments: [Point, Point][]};
+const emptyRoad = (): OfficialSiteScreening['road'] => ({status: 'none', label: 'No nearby parallel road found for the selected frontage', width: null, name: '', sourceUrl: ''});
+const eligibleRoad = (road: RoadEvidence) => road.distanceMeters <= (road.width ?? 0) / 2 + 15;
+// Width can establish the search corridor, but must never hide closer road
+// evidence. A nearer missing/narrow width blocks a convenient farther ROW.
+function nearbyRoads(roads: RoadEvidence[]): RoadEvidence[] {
+  const nearestEligible = Math.min(...roads.filter(eligibleRoad).map(road => road.distanceMeters));
+  return Number.isFinite(nearestEligible) ? roads.filter(road => eligibleRoad(road) || road.distanceMeters <= nearestEligible + 1e-7) : [];
+}
+const publicRoad = ({identity: _identity, evidence: _evidence, ...road}: RoadEvidence): OfficialSiteScreening['road'] => road;
+const ambiguousRoad = (distanceMeters: number): OfficialSiteScreening['road'] => ({...emptyRoad(), status: 'ambiguous', label: 'Multiple roads or conflicting width records are similarly close to the frontage', distanceMeters});
+
+function metricRoads(data: OfficialSiteData): MetricRoad[] {
+  return data.roads.features.map((feature, index) => {
     const {width, status} = roadWidth(feature);
     const sourceUrl = text(feature.properties?.sourceLayer), name = text(feature.properties?.ROAD_NAME);
+    const identity = JSON.stringify([sourceUrl, name || `feature:${feature.properties?.OBJECTID ?? feature.id ?? index}`]);
+    const evidence = JSON.stringify([identity, status, width]);
     const parts = feature.geometry.type === 'LineString' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-    let nearest = Infinity;
-    for (const part of parts) {
+    const segments = parts.flatMap(part => {
       const metric = (part as Point[]).map(toMeters);
-      for (let i = 1; i < metric.length; i++) {
-        const c = metric[i - 1], d = metric[i], ex = d[0] - c[0], ey = d[1] - c[1], edgeLength = Math.hypot(ex, ey);
-        if (!edgeLength || Math.abs((dx * ex + dy * ey) / (length * edgeLength)) < Math.cos(20 * Math.PI / 180)) continue;
-        const t = Math.max(0, Math.min(1, ((midpoint[0] - c[0]) * ex + (midpoint[1] - c[1]) * ey) / edgeLength ** 2));
-        nearest = Math.min(nearest, Math.hypot(midpoint[0] - c[0] - t * ex, midpoint[1] - c[1] - t * ey));
-      }
-    }
-    if (!Number.isFinite(nearest)) return;
-    // Combine segments only when their width evidence agrees. BMA contains
-    // identical named geometries with conflicting widths; order must not pick one.
-    const key = JSON.stringify([sourceUrl, name || `feature:${feature.properties?.OBJECTID ?? feature.id ?? index}`, status, width]);
-    const previous = candidates.get(key);
-    if (!previous || nearest < previous.distanceMeters) candidates.set(key, {
-      status, width, name, sourceUrl, distanceMeters: nearest,
-      label: status === 'row' ? 'Recorded road right-of-way width · confirm legal frontage' : status === 'surface' ? 'Recorded surface width · not legal right-of-way' : 'Nearby road has no usable recorded width',
+      return metric.slice(1).map((point, i): [Point, Point] => [metric[i], point]);
     });
+    return {segments, road: {status, width, name, sourceUrl, identity, evidence,
+      label: status === 'row' ? 'Recorded road right-of-way width · confirm legal frontage' : status === 'surface' ? 'Recorded surface width · not legal right-of-way' : 'Nearby road has no usable recorded width'}};
   });
-  const all = [...candidates.values()];
-  const eligible = (candidate:typeof all[number])=>candidate.distanceMeters <= (candidate.width ?? 0)/2 + 15;
-  const ordered = all.filter(eligible).sort((a, b) => a.distanceMeters - b.distanceMeters);
-  if (!ordered.length) return empty;
-  const best=ordered[0];
-  // Do not discard a narrower conflicting record merely because its own width
-  // yields a smaller search radius. Retain the evidence for this same road.
-  if (all.some(candidate=>candidate!==best&&Math.abs(candidate.distanceMeters-best.distanceMeters)<=3&&
-    (eligible(candidate)||!!best.name&&candidate.name===best.name&&candidate.sourceUrl===best.sourceUrl))) return {
-    ...empty, status: 'ambiguous', label: 'Multiple roads are similarly close to the selected frontage', distanceMeters: ordered[0].distanceMeters,
+}
+
+const cross = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+// Split a segment at polygon boundaries and test each open interval. This also
+// catches crossings through vertices and concave plots, without zoning unions.
+function entersPlot(c: Point, d: Point, plot: Point[]): boolean {
+  const ex = d[0] - c[0], ey = d[1] - c[1], cuts = [0, 1];
+  for (let i = 0; i < plot.length; i++) {
+    const a = plot[i], b = plot[(i + 1) % plot.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], denominator = ex * dy - ey * dx;
+    if (Math.abs(denominator) < 1e-9) continue;
+    const ax = a[0] - c[0], ay = a[1] - c[1];
+    const t = (ax * dy - ay * dx) / denominator, u = (ax * ey - ay * ex) / denominator;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
+  }
+  cuts.sort((a, b) => a - b);
+  return cuts.slice(1).some((end, i) => {
+    if (end - cuts[i] < 1e-10) return false;
+    const t = (end + cuts[i]) / 2, point: Point = [c[0] + t * ex, c[1] + t * ey];
+    let inside = false;
+    for (let j = 0, k = plot.length - 1; j < plot.length; k = j++) {
+      const a = plot[j], b = plot[k];
+      if (Math.abs(cross(a, b, point)) < 1e-7 && point[0] >= Math.min(a[0], b[0]) && point[0] <= Math.max(a[0], b[0]) && point[1] >= Math.min(a[1], b[1]) && point[1] <= Math.max(a[1], b[1])) return false;
+      if ((a[1] > point[1]) !== (b[1] > point[1]) && point[0] < (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  });
+}
+
+function edgeRoads(roads: MetricRoad[], plot: Point[], edge: number, winding = 0): RoadEvidence[] {
+  const a = plot[edge], b = plot[(edge + 1) % plot.length];
+  const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+  const midpoint: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const candidates = new Map<string, RoadEvidence>();
+  for (const {road, segments} of roads) {
+    let nearest = Infinity;
+    for (const [c, d] of segments) {
+      const ex = d[0] - c[0], ey = d[1] - c[1], edgeLength = Math.hypot(ex, ey);
+      if (!edgeLength || Math.abs((dx * ex + dy * ey) / (length * edgeLength)) < Math.cos(20 * Math.PI / 180)) continue;
+      const t = Math.max(0, Math.min(1, ((midpoint[0] - c[0]) * ex + (midpoint[1] - c[1]) * ey) / edgeLength ** 2));
+      const nearestPoint: Point = [c[0] + t * ex, c[1] + t * ey];
+      if (winding && cross(a, b, nearestPoint) * winding >= -1e-7 * length) continue;
+      nearest = Math.min(nearest, Math.hypot(midpoint[0] - nearestPoint[0], midpoint[1] - nearestPoint[1]));
+    }
+    const previous = candidates.get(road.evidence);
+    if (Number.isFinite(nearest) && (!previous || nearest < previous.distanceMeters)) candidates.set(road.evidence, {...road, distanceMeters: nearest});
+  }
+  return [...candidates.values()];
+}
+
+// Include conflicting evidence within the tie tolerance even when its narrower
+// or missing width would otherwise exclude it from its own search radius.
+const conflictsWith = (candidate: RoadEvidence, best: RoadEvidence) => candidate.evidence !== best.evidence &&
+  Math.abs(candidate.distanceMeters - best.distanceMeters) <= 3 + 1e-7;
+
+function exteriorRoadContext(data: OfficialSiteData, plot: Point[]) {
+  const metric = plot.map(toMeters);
+  const winding = Math.sign(metric.reduce((sum, point, i) => sum + cross(metric[0], point, metric[(i + 1) % metric.length]), 0));
+  const roads = metricRoads(data).map(road => ({...road, segments: road.segments.filter(([c, d]) => !entersPlot(c, d, metric))}));
+  return {metric, winding, roads};
+}
+
+function screenRoad(data: OfficialSiteData, plot: Point[], frontageEdge: number): OfficialSiteScreening['road'] {
+  if (!Number.isInteger(frontageEdge) || frontageEdge < 0 || frontageEdge >= plot.length) return {...emptyRoad(), label: 'Select a valid frontage edge'};
+  const {metric, winding, roads} = exteriorRoadContext(data, plot);
+  const all = edgeRoads(roads, metric, frontageEdge, winding);
+  const best = nearbyRoads(all).sort((a, b) => a.distanceMeters - b.distanceMeters)[0];
+  if (!best) return emptyRoad();
+  return all.some(candidate => conflictsWith(candidate, best)) ? ambiguousRoad(best.distanceMeters) : publicRoad(best);
+}
+
+export type OfficialFrontage = {
+  status: 'matched' | 'ambiguous' | 'none' | 'unavailable' | 'outside-coverage' | 'invalid';
+  edge: number | null;
+  road: OfficialSiteScreening['road'] | null;
+  label: string;
+};
+
+/** Resolve frontage from all exterior edges; missing or surface widths remain evidence. */
+export function detectOfficialFrontage(data: OfficialSiteData, plot: Point[]): OfficialFrontage {
+  const unresolved = (status: OfficialFrontage['status'], label: string): OfficialFrontage => ({status, edge: null, road: null, label});
+  if (data.status !== 'ready') return unresolved('unavailable', data.message || 'Official road data unavailable');
+  if (!Array.isArray(plot) || !plot.every(position) || validatePlot(plot)) return unresolved('invalid', 'A valid simple plot is needed to detect frontage');
+  const [west, south, east, north] = data.bounds;
+  if (!plot.every(([x, y]) => x >= west && x <= east && y >= south && y <= north)) return unresolved('outside-coverage', 'Part or all of this plot is outside the downloaded road coverage');
+  // Project once and reject centerline segments entering the plot once, not per edge.
+  const {metric, winding, roads} = exteriorRoadContext(data, plot);
+  const all = metric.flatMap((a, edge) => {
+    const b = metric[(edge + 1) % metric.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return edgeRoads(roads, metric, edge, winding).map(road => ({road, edge, length}));
+  });
+  const nearby = new Set(nearbyRoads(all.map(candidate => candidate.road)));
+  const ordered = all.filter(candidate => nearby.has(candidate.road)).sort((a, b) => a.road.distanceMeters - b.road.distanceMeters);
+  if (!ordered.length) return unresolved('none', 'No nearby parallel road found on the exterior of this plot');
+  const best = ordered[0];
+  if (all.some(candidate => conflictsWith(candidate.road, best.road))) return {
+    status: 'ambiguous', edge: null, road: ambiguousRoad(best.road.distanceMeters), label: 'Multiple roads or conflicting widths are similarly close; choose a frontage edge',
   };
-  return ordered[0];
+  // Equivalent same-road frontages within the matching tolerance are stable even
+  // when split into separate collinear edges. Prefer the longest, then its index.
+  const chosen = ordered.filter(candidate => candidate.road.evidence === best.road.evidence && candidate.road.distanceMeters <= best.road.distanceMeters + 3 + 1e-7)
+    .sort((a, b) => Math.abs(b.length - a.length) > 1e-7 ? b.length - a.length : a.edge - b.edge)[0];
+  return {status: 'matched', edge: chosen.edge, road: publicRoad(chosen.road), label: 'Frontage detected from nearby mapped road · confirm legal access'};
 }
 
 /** GIS screening only: road suggestions never modify the user's scenario. */
