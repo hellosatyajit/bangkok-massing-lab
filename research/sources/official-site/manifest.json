@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "retrievalMode": "authorized read-only browser, same-origin official public ArcGIS GET responses",
+  "capturedAt": "2026-12-19T20:28:03Z",
+  "timestampMeaning": "Archive registration time after completed browser acquisition; individual request timestamps are not present in the response-body capture.",
+  "archive": {
+    "path": "responses.json.gz",
+    "mediaType": "application/gzip",
+    "format": "Gzip-compressed JSON object mapping exact official request URLs to parsed JSON response bodies",
+    "sha256": "6860ed2a6c941a6cff8419760031cd7039c15827373cf3d67c07d2630162c770",
+    "bytes": 1290441,
+    "responseCount": 63
+  },
+  "bounds": [
+    100.625,
+    13.738,
+    100.645,
+    13.758
+  ],
+  "bundleRetrievedAt": "2026-12-19T20:27:05.369Z",
+  "layers": [
+    {
+      "id": "zones",
+      "url": "https://cpudgiapp.bangkok.go.th/arcgis/rest/services/GI_Platform/BMAGI_Planing/MapServer/1",
+      "queriedFeatureCount": 9,
+      "importedFeatureCount": 4,
+      "normalizedCollectionSha256": "cb97626ac4872e0634754af05d5675d6b90bd97aacd7465f1a410ffd89f7c1c4"
+    },
+    {
+      "id": "buildings",
+      "url": "https://cpudgiapp.bangkok.go.th/arcgis/rest/services/GI_Platform/BMAGI_Basemap/MapServer/3",
+      "queriedFeatureCount": 8838,
+      "importedFeatureCount": 8838,
+      "normalizedCollectionSha256": "89cedde9ce4670569aeb66c2113948f8b94a6e285a7555ae8076bf7af9ece1e8"
+    },
+    {
+      "id": "roads-0",
+      "url": "https://cpudgiapp.bangkok.go.th/arcgis/rest/services/ROAD/ROAD_BMA/FeatureServer/0",
+      "queriedFeatureCount": 5,
+      "importedFeatureCount": 5,
+      "normalizedCollectionSha256": "24de84ab0aaf26d47fca1aab14bd129585c308af8e302802b022731259797616"
+    },
+    {
+      "id": "roads-1",
+      "url": "https://cpudgiapp.bangkok.go.th/arcgis/rest/services/ROAD/ROAD_BMA/FeatureServer/1",
+      "queriedFeatureCount": 71,
+      "importedFeatureCount": 71,
+      "normalizedCollectionSha256": "5ad77f091364f6ed1a82d38192d7998910005838da99e3efe5fb777e44f19e43"
+    },
+    {
+      "id": "roads-2",
+      "url": "https://cpudgiapp.bangkok.go.th/arcgis/rest/services/ROAD/ROAD_BMA/FeatureServer/2",
+      "queriedFeatureCount": 0,
+      "importedFeatureCount": 0,
+      "normalizedCollectionSha256": "ed778c73ea51338d6576fb5992b189f2b94d9f3d5e199f46c1af520d6b0b3e6c"
+    }
+  ],
+  "sourceUpdateYear": {
+    "field": "UPDATE_YEAR",
+    "layer": "buildings",
+    "values": {
+      "2560": 5099,
+      "0": 3739
+    },
+    "interpretation": "Original values preserved; 2560 and 0 are not converted into capture dates or asserted current survey dates."
+  },
+  "authenticationData": "No cookies, authentication tokens, authorization headers, or browser session state are included.",
+  "accessObservation": "Direct CLI requests returned HTTP 403 Cloudflare challenge; authorized same-origin browser GET acquisition succeeded with HTTP 200.",
+  "licence": "Public BMA dataset reuse licence unspecified and not verified.",
+  "integrityScope": "Archive SHA256 checks compressed captured bytes; normalized layer checksums identify importer output. Neither is an official signature or proof of legal applicability."
+}

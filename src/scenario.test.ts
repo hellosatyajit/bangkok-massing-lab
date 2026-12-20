@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {area,edgeEnvelope,emptyProgram,evaluateScenario,generate,toLngLat,toMeters,type Option,type Point,type Scenario} from './engine';
+import * as turf from '@turf/turf';
+import {area,edgeEnvelope,emptyProgram,evaluateScenario,generate,heightEnvelope,polygon,toLngLat,toMeters,type Option,type Point,type Scenario} from './engine';
 
 const origin:Point=[100.6374,13.7453];
 const metric=(points:Point[]):Point[]=>{
@@ -65,6 +66,24 @@ describe('declared scenario',()=>{
     expect(office(300.01,{...scenario,roadNetwork:'yes',station:'no'})).toBe('fail');
     expect(office(1000.01,{...wideRoad,roadNetwork:'yes',station:'yes'})).toBe('fail');
   });
+  it('screens R5 hotel room thresholds and EIA independently',()=>{
+    const plot=square(50);
+    const assumptions:Scenario={...scenario,roadWidth:8,roadNetwork:'no',station:'no',openGround:true};
+    const option=generate(plot,assumptions,'hotel','hotel')[0];
+    const hotel=(rooms:number,conditions:Scenario,usableArea=1000)=>{
+      option.program={...emptyProgram(),hotelRooms:rooms,usableArea};
+      return evaluateScenario(plot,option,'hotel',conditions);
+    };
+    const eligibility=(checks:ReturnType<typeof hotel>)=>checks.find(check=>check.name==='Hotel use eligibility')?.state;
+    expect(eligibility(hotel(50,assumptions))).toBe('pass');
+    expect(eligibility(hotel(51,assumptions))).toBe('fail');
+    expect(eligibility(hotel(51,{...assumptions,roadWidth:16,roadNetwork:'yes'}))).toBe('pass');
+    expect(eligibility(hotel(80,{...assumptions,roadWidth:16,roadNetwork:'yes'}))).toBe('pass');
+    expect(eligibility(hotel(81,{...assumptions,roadWidth:16,roadNetwork:'yes'}))).toBe('fail');
+    expect(eligibility(hotel(81,{...assumptions,station:'yes'}))).toBe('pass');
+    expect(hotel(80,assumptions).find(check=>check.name==='Hotel EIA trigger')?.value).toBe('EIA required');
+    expect(hotel(50,assumptions,4000).find(check=>check.name==='Hotel EIA trigger')?.value).toBe('EIA required');
+  });
 
   it('triggers residential EIA at 80 units even when usable area is blank',()=>{
     const plot=square(40);
@@ -72,16 +91,66 @@ describe('declared scenario',()=>{
     expect(row(plot,option,'residential',scenario,'Residential EIA trigger')).toMatchObject({value:'EIA required',state:'na'});
   });
 
-  it('offers office concepts on opposite sides of the 300 m² use gate',()=>{
-    const options=generate(square(60),scenario,'office');
+  it('offers offices above 300 m² only with a known qualifying road or station',()=>{
+    const assumptions={...scenario,roadWidth:12,roadNetwork:'yes' as const};
+    const options=generate(square(60),assumptions,'office');
     expect(options).toHaveLength(2);
     expect(area(options[0].footprint)*options[0].floors).toBeGreaterThan(300);
     expect(area(options[0].footprint)*options[0].floors).toBeLessThanOrEqual(1000);
     expect(area(options[1].footprint)*options[1].floors).toBeLessThanOrEqual(300);
-    expect(row(square(60),options[0],'office',{...scenario,officeAllFloors:true},'Office use eligibility')).toMatchObject({state:'conditional',value:'999.9 m²'});
+    expect(row(square(60),options[0],'office',{...assumptions,officeAllFloors:true},'Office use eligibility')?.state).toBe('pass');
     expect(row(square(60),options[0],'office',scenario,'Office use eligibility')).toMatchObject({state:'conditional',value:'Operating area needed'});
     expect(row(square(60),options[1],'office',scenario,'Office use eligibility')).toMatchObject({state:'conditional',value:'Operating area needed'});
     expect(row(square(60),options[1],'office',{...scenario,officeAllFloors:true},'Office use eligibility')?.state).toBe('pass');
+    for(const evidence of [scenario,{...scenario,roadWidth:12},{...scenario,roadWidth:5,roadNetwork:'yes' as const}]){
+      const capped=generate(square(60),evidence,'office');
+      expect(capped).toHaveLength(2);
+      for(const option of capped){
+        expect(area(option.footprint)*option.floors).toBeLessThanOrEqual(300);
+        expect(option.program).toEqual(emptyProgram());
+      }
+    }
+    const stationOptions=generate(square(60),{...scenario,station:'yes'},'office');
+    expect(area(stationOptions[0].footprint)*4).toBeGreaterThan(300);
+    expect(area(stationOptions[1].footprint)*6).toBeLessThanOrEqual(300);
+  });
+
+  it('fits distinct stacks independently at their roof on a narrow road',()=>{
+    const plot=metric([[0,0],[60,0],[60,14],[0,14]]);
+    const assumptions={...scenario,roadWidth:0,otherClearance:0,openGround:true};
+    const options=generate(plot,assumptions);
+    expect(options).toHaveLength(2);
+    expect(options.map(option=>[option.floors,option.floorHeight])).toEqual([[4,3.2],[6,3.2]]);
+    expect(area(options[1].footprint)).toBeLessThan(area(options[0].footprint));
+    expect(Math.min(...options[1].footprint.map(p=>toMeters(p)[1]))).toBeGreaterThan(Math.min(...options[0].footprint.map(p=>toMeters(p)[1])));
+    for(const option of options){
+      expect(heightEnvelope(plot,assumptions,option.floors*option.floorHeight).some(section=>turf.booleanWithin(polygon(option.footprint),polygon(section)))).toBe(true);
+      for(const name of ['Scenario envelope','Scenario road height','FAR 4:1','R5 open space','BMA ground open','Supported gross area'])
+        expect(row(plot,option,'residential',assumptions,name)?.state).toBe('pass');
+    }
+  });
+
+  it('keeps generated stacks in one roof section of a split concave envelope',()=>{
+    const plot=metric([[0,0],[60,0],[60,40],[40,40],[40,8],[20,8],[20,40],[0,40]]);
+    const assumptions={...scenario,roadWidth:0,otherClearance:0};
+    expect(heightEnvelope(plot,assumptions,19.2)).toHaveLength(2);
+    const options=generate(plot,assumptions);
+    expect(options).toHaveLength(2);
+    for(const option of options){
+      const sections=heightEnvelope(plot,assumptions,option.floors*option.floorHeight);
+      expect(sections.some(section=>turf.booleanWithin(polygon(option.footprint),polygon(section)))).toBe(true);
+      expect(row(plot,option,'residential',assumptions,'Scenario road height')?.state).toBe('pass');
+    }
+  });
+
+  it('omits a taller stack when its roof cannot hold 30 m²',()=>{
+    const plot=metric([[0,0],[20,0],[20,11],[0,11]]);
+    const assumptions={...scenario,roadWidth:0,otherClearance:0};
+    const options=generate(plot,assumptions);
+    expect(options).toHaveLength(1);
+    expect(options[0].floors).toBe(4);
+    expect(area(options[0].footprint)).toBeGreaterThanOrEqual(30);
+    expect(generate(metric([[0,0],[20,0],[20,7],[0,7]]),assumptions)).toEqual([]);
   });
 
   it('shows the large-building parking lower bound before the use schedule is known',()=>{
