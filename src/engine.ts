@@ -2,7 +2,9 @@ import * as turf from '@turf/turf';
 import proj4 from 'proj4';
 
 export type Point = [number, number];
-export type Use = 'residential' | 'office';
+export type Use = 'residential' | 'office' | 'hotel';
+export type BuildingType = 'condo' | 'apartment' | 'office' | 'hotel';
+export const buildingUse = (type: BuildingType): Use => type === 'office' || type === 'hotel' ? type : 'residential';
 export type EvidenceChoice = 'yes' | 'no' | 'unknown';
 export type Quantity = number | null | 'invalid';
 export type Program = {
@@ -12,6 +14,7 @@ export type Program = {
   officeOperatingArea: Quantity;
   officeWorkArea: Quantity;
   residentialUnits: Quantity;
+  hotelRooms: Quantity;
   largeUnits: Quantity;
   usableArea: Quantity;
   parkingSpaces: Quantity;
@@ -27,10 +30,13 @@ export type Scenario = {
 };
 export type Option = { name: string; footprint: Point[]; floors: number; floorHeight: number; program?: Program };
 export type Check = { name: string; value: string; state: 'pass' | 'fail' | 'conditional' | 'na' | 'scope'; detail: string };
-export const emptyProgram = (): Program => ({osrOpenArea:null,bmaOpenArea:null,plantingArea:null,officeOperatingArea:null,officeWorkArea:null,residentialUnits:null,largeUnits:null,usableArea:null,parkingSpaces:null});
+export const emptyProgram = (): Program => ({osrOpenArea:null,bmaOpenArea:null,plantingArea:null,officeOperatingArea:null,officeWorkArea:null,residentialUnits:null,hotelRooms:null,largeUnits:null,usableArea:null,parkingSpaces:null});
 const utm = '+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
-export const toMeters = (p: Point): Point => proj4('EPSG:4326', utm, p) as Point;
-export const toLngLat = (p: Point): Point => proj4(utm, 'EPSG:4326', p) as Point;
+// Compile the fixed projection once. Passing definition strings for every point
+// reparses both coordinate systems throughout the footprint search and GIS checks.
+const projection = proj4('EPSG:4326', utm);
+export const toMeters = (p: Point): Point => projection.forward(p) as Point;
+export const toLngLat = (p: Point): Point => projection.inverse(p) as Point;
 const close = (ring: Point[]) => [...ring, ring[0]];
 export const polygon = (ring: Point[]) => turf.polygon([close(ring)]);
 export const area = (ring: Point[]) => {
@@ -221,30 +227,36 @@ function candidate(envelopes: Point[][], scale: number, independent=false, seed:
   return independent?best:candidate(envelopes,scale,true,best);
 }
 
-export function generate(ring: Point[], setback: number | Scenario, use: Use='residential'): Option[] {
+export function generate(ring: Point[], setback: number | Scenario, use: Use='residential', buildingType?: BuildingType): Option[] {
   if(typeof setback!=='number'){
     const site=area(ring),options:Option[]=[];
     const officeException=setback.station==='yes'||setback.roadWidth>=12&&setback.roadNetwork==='yes';
-    for(const floors of [4,6]){
+    const presets=buildingType==='apartment'?[{floors:3,scale:1,name:'Apartment · broad block'},{floors:5,scale:0.78,name:'Apartment · compact block'}]:
+      buildingType==='condo'?[{floors:4,scale:1,name:'Condo · broad block'},{floors:6,scale:0.68,name:'Condo · slim block'}]:
+      buildingType==='office'?[{floors:2,scale:1,name:'Office · broad plate'},{floors:4,scale:0.72,name:'Office · compact plate'}]:
+      buildingType==='hotel'?[{floors:3,scale:1,name:'Hotel · broad block'},{floors:6,scale:0.66,name:'Hotel · slim block'}]:
+      [{floors:4,scale:1,name:'Wider · lower'},{floors:6,scale:0.72,name:'Narrower · taller'}];
+    for(const [index,preset] of presets.entries()){
+      const {floors}=preset;
       // Fit each uniform stack to its own roof section, including disconnected
       // pieces of concave plots, before applying the floor-area budgets.
       const rectangle=candidate(heightEnvelope(ring,setback,floors*3.2),1);
       if(!rectangle)continue;
       const available=area(rectangle);
       const maxPlate=Math.min(0.7*site,4*site/floors,site/(1+0.075*floors),9999/floors,
-        use==='office'?(floors===4&&officeException?999.9:299.9)/floors:Infinity);
+        use==='office'?((buildingType?officeException:floors===4&&officeException)?999.9:299.9)/floors:Infinity);
       const limit=Math.min(available,maxPlate);
       if(limit<30)continue;
       const wideArea=options[0]?area(options[0].footprint):available;
-      const preferred=wideArea*0.72**2;
+      const preferred=wideArea*preset.scale**2;
       const narrowTarget=preferred>=30?preferred:30+(Math.min(wideArea,limit)-30)*0.5;
-      const target=floors===4?limit:Math.min(limit,narrowTarget);
+      const target=index===0?limit:Math.min(limit,narrowTarget);
       const metric=rectangle.map(toMeters);
       const center:Point=[metric.reduce((n,p)=>n+p[0],0)/4,metric.reduce((n,p)=>n+p[1],0)/4];
       const scale=target<available?Math.sqrt(Math.max(30,target-0.001)/available):1;
       const footprint=scale===1?rectangle:metric.map(([x,y])=>toLngLat([center[0]+(x-center[0])*scale,center[1]+(y-center[1])*scale]));
       if(validatePlot(footprint))continue;
-      options.push({name:floors===4?'Wider · lower':'Narrower · taller',footprint,floors,floorHeight:3.2,program:emptyProgram()});
+      options.push({name:preset.name,footprint,floors,floorHeight:3.2,program:emptyProgram()});
     }
     return options;
   }
@@ -313,7 +325,7 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
   };
   for(const [field,value] of Object.entries(program)) if(value!=null&&!known(value))
     invalid([field as keyof Program],`${field} must be finite and nonnegative.`);
-  for(const field of ['residentialUnits','largeUnits','parkingSpaces'] as const)
+  for(const field of ['residentialUnits','hotelRooms','largeUnits','parkingSpaces'] as const)
     if(known(program[field])&&!Number.isInteger(program[field])) invalid([field],`${field} must be a whole number.`);
   if(known(program.largeUnits)&&known(program.residentialUnits)&&program.largeUnits>program.residentialUnits)
     invalid(['largeUnits','residentialUnits'],'Units ≥60 m² cannot exceed total residential units.');
@@ -325,7 +337,8 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
     invalid(['largeUnits'],'Units ≥60 m² require at least 60 m² each within the shown gross floor area.');
   const officeInvalid=['officeOperatingArea','officeWorkArea'].some(field=>invalidFields.has(field as keyof Program));
   const residentialInvalid=['residentialUnits','largeUnits','usableArea'].some(field=>invalidFields.has(field as keyof Program));
-  const parkingInvalid=invalidFields.has('parkingSpaces')||(use==='office'?officeInvalid:residentialInvalid);
+  const hotelInvalid=['hotelRooms','usableArea'].some(field=>invalidFields.has(field as keyof Program));
+  const parkingInvalid=invalidFields.has('parkingSpaces')||(use==='office'?officeInvalid:use==='hotel'?hotelInvalid:residentialInvalid);
   const residual=withinPlot?Math.max(0,site-plate):null;
   const validMeasured=(n:Quantity|undefined)=>n==null||residual!==null&&known(n)&&n<=residual;
   const osrValid=validMeasured(program.osrOpenArea),bmaValid=validMeasured(program.bmaOpenArea);
@@ -344,7 +357,7 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
     osrOpen===null?missing('R5 open space','No valid ground area',!osrValid?'Correct the measured OSR open area before evaluating this check.':withinPlot?'Declare that all residual ground is uncovered and qualifies, or provide a measured OSR open area.':'A valid footprint must be inside a valid parcel before open area can be evaluated.'):
       check('R5 open space',osrOpen>=0.075*gross,`${Math.round(osrOpen)} / ${Math.round(0.075*gross)} m²`,program.osrOpenArea!=null?'Uses the measured OSR qualifying open area against 7.5% of gross floor area.':'Scenario assumes every square metre outside the footprint qualifies as uncovered open area. This area test is independent of a setback failure.'),
     bmaOpen===null?missing('BMA ground open','No ground plan',!bmaValid?'Correct the measured BMA open area before evaluating this check.':'A ground layout and qualifying area are needed.'):
-      check('BMA ground open',bmaOpen>=(use==='residential'?0.3:0.1)*site,`${Math.round(bmaOpen)} / ${Math.round((use==='residential'?0.3:0.1)*site)} m²`,'Residential uses 30% of plot area; the scenario assumes 10% applies to this ordinary office. '+(program.bmaOpenArea!=null?'Uses the measured BMA qualifying open area.':'Uses the declared residual-ground assumption.')),
+      check('BMA ground open',bmaOpen>=(use==='residential'?0.3:0.1)*site,`${Math.round(bmaOpen)} / ${Math.round((use==='residential'?0.3:0.1)*site)} m²`,'Residential uses 30% of plot area; the scenario uses 10% for this nonresidential building. '+(program.bmaOpenArea!=null?'Uses the measured BMA qualifying open area.':'Uses the declared residual-ground assumption.')),
     scopeCheck('Supported height',height<23,`${height.toFixed(1)} / 23 m`,'At or above 23 m is outside this product’s evaluated scope, not automatically unlawful.'),
     scopeCheck('Supported gross area',gross<10000,`${displayArea(gross)} / 10,000 m²`,'At or above 10,000 m² is outside this product’s evaluated scope, not automatically unlawful.'),
     {name:'BMA large building',value:largeBuilding?'Triggered':'Not triggered',state:'na',detail:'Scenario classification from repeated plates and floor height. Legal area and height definitions need measured plans; a trigger activates additional requirements.'},
@@ -376,6 +389,22 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
     }
     checks.push(office);
   }
+  if(use==='hotel'){
+    const rooms=program.hotelRooms;
+    let eligibility:Check;
+    if(hotelInvalid) eligibility=missing('Hotel use eligibility','Correct program inputs','Enter a valid hotel room count and usable area.');
+    else if(!known(rooms)) eligibility=missing('Hotel use eligibility','Room count needed','Enter hotel rooms. The R5 hotel exception depends on room count and verified road or station conditions.');
+    else if(rooms<=50) eligibility=check('Hotel use eligibility',true,`${rooms} / 50 rooms`,'R5 hotel room-count exception is not needed at 50 rooms or fewer; hotel licensing and public-building requirements remain separate.');
+    else {
+      const threshold=rooms<=80?16:30;
+      const road=scenario.roadWidth>=threshold&&scenario.roadNetwork==='yes';
+      const station=scenario.station==='yes';
+      eligibility=road||station?check('Hotel use eligibility',true,`${rooms} rooms`,'Scenario uses a declared qualifying public-road network or eligible station within 500 m of its platform. Legal frontage and station evidence remain unverified.'):
+        scenario.station==='unknown'||scenario.roadWidth>=threshold&&scenario.roadNetwork==='unknown'?missing('Hotel use eligibility',`${rooms} rooms`,'The qualifying road-network or station alternative has not been established.'):
+        check('Hotel use eligibility',false,`${rooms} rooms · ≥${threshold} m ROW or station`,'R5 hotel use above this room threshold needs the stated public-road exception, including §36 conditions, or the eligible station alternative.');
+    }
+    checks.push(eligibility,missing('Hotel licensing and public-building review','Separate review needed','Confirm hotel-law classification and licensing, public-building requirements, room plans, sanitation and fire access with the authority.'));
+  }
   checks.push(osrOpen===null||!known(program.plantingArea)?missing('R5 planting','Area needed','Enter planted permeable area after declaring a valid OSR qualifying open area.'):
     check('R5 planting',program.plantingArea>=0.5*osrOpen&&program.plantingArea<=osrOpen,`${Math.round(program.plantingArea)} / ${Math.round(0.5*osrOpen)} m²`,'Planting must cover at least half of actual OSR qualifying open area and cannot exceed it.'));
   let requiredParking:number|null=null;
@@ -390,9 +419,9 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
   const largeMinimum=largeBuilding?Math.ceil(gross/120):null;
   if(!parkingInvalid&&largeMinimum!==null) requiredParking=Math.max(requiredParking??0,largeMinimum);
   checks.push(parkingInvalid?missing('Parking count','Correct program inputs','Correct invalid or inconsistent use areas, unit counts or proposed parking spaces before evaluating parking.'):
-    requiredParking===null?missing('Parking count','Program needed',use==='office'?'Enter office working-room area and proposed spaces.':'Enter total residential units, units ≥60 m² and proposed spaces.'):
+    requiredParking===null?missing('Parking count','Program needed',use==='office'?'Enter office working-room area and proposed spaces.':use==='hotel'?'Hotel parking schedule needs review; enter proposed spaces to screen access.':'Enter total residential units, units ≥60 m² and proposed spaces.'):
     known(program.parkingSpaces)&&program.parkingSpaces<requiredParking?check('Parking count',false,`${program.parkingSpaces} / ${parkingScheduleKnown?'':'≥'}${requiredParking} spaces`,'Provided spaces are below the known use or large-building minimum; unresolved component-use requirements may increase it.'):
-    !parkingScheduleKnown?missing('Parking count',`≥${requiredParking} required`,use==='residential'?'The ≥60 m² unit and large-building minima are lower bounds. The schedule for smaller units and mixed-unit interpretation remains unresolved; confirm the full residential schedule before concluding sufficiency.':'The large-building minimum is known; enter office working-room area to establish the full requirement.'):
+    !parkingScheduleKnown?missing('Parking count',`≥${requiredParking} required`,use==='residential'?'The ≥60 m² unit and large-building minima are lower bounds. The schedule for smaller units and mixed-unit interpretation remains unresolved; confirm the full residential schedule before concluding sufficiency.':use==='hotel'?'This is only the large-building lower bound. Confirm the hotel-specific parking schedule and layout before concluding sufficiency.':'The large-building minimum is known; enter office working-room area to establish the full requirement.'):
     !known(program.parkingSpaces)?missing('Parking count',`${requiredParking} required`,'Enter the number of proposed car spaces.'):
     check('Parking count',true,`${program.parkingSpaces} / ${requiredParking} spaces`,'Scenario count meets the supplied use schedule and any large-building minimum; layout and access require separate review.'));
   checks.push(missing('Parking layout','Dimensioned plan needed','Dimensioned stalls, aisle widths, ramp slopes and widths, turning paths and entry geometry are not represented by a space count.'));
@@ -406,6 +435,12 @@ export function evaluateScenario(plot: Point[], option: Option, use: Use, scenar
     if(residentialInvalid) checks.push(missing('Residential EIA trigger','Correct program inputs','Correct invalid or inconsistent residential unit counts and areas before classifying the EIA trigger.'));
     else if(trigger||unitsKnown&&usableKnown) checks.push({name:'Residential EIA trigger',value:trigger?'EIA required':'Not triggered',state:'na',detail:'Scenario classification: ≥80 units or ≥4,000 m² usable area requires EIA. Approval is a separate process.'});
     else checks.push(missing('Residential EIA trigger','Program needed','Enter total units and EIA usable area; either threshold can trigger EIA.'));
+  }else if(use==='hotel'){
+    const roomsKnown=known(program.hotelRooms),usableKnown=known(program.usableArea);
+    const trigger=(known(program.hotelRooms)&&program.hotelRooms>=80)||(known(program.usableArea)&&program.usableArea>=4000);
+    if(hotelInvalid) checks.push(missing('Hotel EIA trigger','Correct program inputs','Correct invalid hotel room count or usable area before classifying the EIA trigger.'));
+    else if(trigger||roomsKnown&&usableKnown) checks.push({name:'Hotel EIA trigger',value:trigger?'EIA required':'Not triggered',state:'na',detail:'Scenario classification: ≥80 rooms or ≥4,000 m² usable area requires EIA. Approval is a separate process.'});
+    else checks.push(missing('Hotel EIA trigger','Program needed','Enter room count and EIA usable area; either threshold can trigger EIA.'));
   }else checks.push({name:'Office EIA review',value:'Outside scope',state:'scope',detail:'The location/use conditions of amended EIA item 27 require separate review.'});
   if(validFootprint) return checks;
   const dependsOnFootprint=new Set(['Scenario envelope','FAR 4:1','Supported gross area','BMA large building','Office use eligibility','Parking count']);

@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {area,displayArea,emptyProgram,evaluate,generate,inset,toLngLat,toMeters,validatePlot,type Point,type Scenario} from './engine';
+import proj4 from 'proj4';
+import {area,buildingUse,displayArea,emptyProgram,evaluate,evaluateScenario,generate,inset,toLngLat,toMeters,validatePlot,type BuildingType,type Point,type Scenario} from './engine';
 
 const origin:Point=[100.6374,13.7453];
 const metric=(points:Point[]):Point[]=>{
@@ -7,6 +8,17 @@ const metric=(points:Point[]):Point[]=>{
   return points.map(([dx,dy])=>toLngLat([x+dx,y+dy]));
 };
 describe('parcel and massing',()=>{
+  it('reuses the projection without changing coordinates or mutating inputs',()=>{
+    const utm='+proj=utm +zone=47 +datum=WGS84 +units=m +no_defs';
+    for(const point of [[100,13],[100.6374,13.7453],[101,14]] as Point[]){
+      const original=[...point];
+      const metric=proj4('EPSG:4326',utm,point) as Point;
+      expect(toMeters(point)).toEqual(metric);
+      expect(toLngLat(metric)).toEqual(proj4(utm,'EPSG:4326',metric));
+      expect(toMeters(point)).toEqual(metric);
+      expect(point).toEqual(original);
+    }
+  });
   it('does not round a strict-scope pass up to its excluded threshold',()=>{
     expect(displayArea(9999.52)).toBe('<10,000');
     expect(displayArea(10000)).toBe('10,000');
@@ -95,6 +107,21 @@ describe('parcel and massing',()=>{
         expect(gross).toBeLessThan(10000);
         expect(site-plate).toBeGreaterThanOrEqual(0.075*gross);
         expect(option.program).toEqual(emptyProgram());
+      }
+    }
+  });
+  it('generates distinct in-envelope blocks for each supported building type',()=>{
+    const plot=metric([[0,0],[50,0],[50,50],[0,50]]);
+    const scenario:Scenario={frontageEdge:0,roadWidth:12,otherClearance:3,openGround:true,officeAllFloors:true,roadNetwork:'yes',station:'no'};
+    const expected:Record<BuildingType,number[]>={condo:[4,6],apartment:[3,5],office:[2,4],hotel:[3,6]};
+    for(const type of ['condo','apartment','office','hotel'] as BuildingType[]){
+      const use=buildingUse(type),options=generate(plot,scenario,use,type);
+      expect(options.map(option=>option.floors)).toEqual(expected[type]);
+      expect(area(options[1].footprint)).toBeLessThan(area(options[0].footprint));
+      for(const option of options){
+        const checks=evaluateScenario(plot,option,use,scenario);
+        for(const name of ['Footprint geometry','Scenario envelope','Scenario road height','FAR 4:1','Supported height','Supported gross area'])
+          expect(checks.find(check=>check.name===name)?.state,`${type}: ${name}`).toBe('pass');
       }
     }
   });

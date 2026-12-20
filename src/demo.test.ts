@@ -12,9 +12,9 @@ describe('illustrative residential gap',()=>{
     for(const option of options){
       const checks=evaluateScenario(primaryPlot,option,primaryUse,primaryScenario);
       expect(checks.filter(c=>c.state==='fail'||c.state==='scope')).toEqual([]);
-      for(const name of ['Scenario envelope','Scenario road height','FAR 4:1','R5 open space','BMA ground open','R5 planting','Parking count'])
+      for(const name of ['Scenario envelope','Scenario road height','FAR 4:1','Parking count'])
         expect(checks.find(c=>c.name===name)?.state,name).toBe('pass');
-      for(const name of ['Legal site evidence','Roadside setbacks and height','Openings and boundary clearances','Fire and building access','Parking layout'])
+      for(const name of ['Legal site evidence','Roadside setbacks and height','Openings and boundary clearances','Fire and building access','Parking layout','R5 open space','BMA ground open','R5 planting'])
         expect(checks.find(c=>c.name===name)?.state,name).toBe('conditional');
       expect(option.program.osrOpenArea).toBeNull();
       expect(option.program.bmaOpenArea).toBeNull();

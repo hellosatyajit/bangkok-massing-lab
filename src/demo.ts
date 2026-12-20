@@ -14,7 +14,7 @@ export const primaryPlot: Point[] = [
 export const primaryUse: Use = 'residential';
 export const primaryScenario: Scenario = {
   // No eligible BMA road match at this edge; width/frontage remain assumptions.
-  frontageEdge:0, roadWidth:8, otherClearance:3, openGround:true,
+  frontageEdge:0, roadWidth:8, otherClearance:3, openGround:false,
   officeAllFloors:true, roadNetwork:'yes', station:'no',
 };
 export const primaryProvenance = {
@@ -25,12 +25,12 @@ export const primaryProvenance = {
   zone:'Within recorded ย.๕-๑๘ (R5-18) in the acquired GIS snapshot; overlays and authority verification remain unresolved',
   road:'8 m width and edge 0 frontage are scenario assumptions; no eligible BMA road match was found. Legal frontage and ROW remain unverified.',
   access:'Qualifying road network assumed yes and eligible station assumed no; neither is a verified site fact.',
-  program:'Unit counts, usable area, planting and parking counts are illustrative. Residual ground is assumed to qualify as open area; measured open-area fields remain blank.',
+  program:'Unit counts, usable area, planting and parking counts are illustrative. Qualifying OSR and BMA ground open areas are unknown until entered.',
 };
 
 export function primaryOptions() {
   const site=area(primaryPlot);
-  return generate(primaryPlot,primaryScenario,primaryUse).map(option=>{
+  return generate(primaryPlot,primaryScenario,primaryUse,'condo').map(option=>{
     const plate=area(option.footprint),gross=plate*option.floors;
     const units=Math.max(1,Math.floor(gross/100));
     return {...option,program:{...emptyProgram(),plantingArea:(site-plate)/2,

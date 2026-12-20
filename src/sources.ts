@@ -35,10 +35,12 @@ const sources: Record<string, RuleSource> = {
   'BMA large building': source('BMA ordinance 2001 §5(101) — large-building classification', bma, ['floorPlan', 'height']),
   'Legal site evidence': study('certified parcel, operative zone, overlays and legal road records', ['plot', 'zoning', 'roadWidth', 'roadNetwork', 'height']),
   'Ground area inputs': study('measured qualifying-area consistency', ['plot', 'floorPlan', 'osrOpenArea', 'bmaOpenArea']),
-  'Program inputs': study('separate legal area ledgers and unit counts', ['floorPlan', 'officeOperatingArea', 'officeWorkArea', 'residentialUnits', 'largeUnits', 'usableArea', 'parkingSpaces', 'plantingArea']),
+  'Program inputs': study('separate legal area ledgers and unit or room counts', ['floorPlan', 'officeOperatingArea', 'officeWorkArea', 'residentialUnits', 'hotelRooms', 'largeUnits', 'usableArea', 'parkingSpaces', 'plantingArea']),
   'Office use eligibility': source('Bangkok plan 2013 §12(13)(ก), corrected §36, §37 — ordinary office and road/platform alternatives', plan, ['plot', 'zoning', 'floorPlan', 'officeOperatingArea', 'roadWidth', 'roadNetwork', 'station']),
+  'Hotel use eligibility': source('Bangkok plan 2013 §12(8), corrected §36, §37 — hotel room thresholds and road/platform alternatives', plan, ['plot', 'zoning', 'floorPlan', 'hotelRooms', 'roadWidth', 'roadNetwork', 'station']),
+  'Hotel licensing and public-building review': source('BMA ordinance 2001 §5(79), §5(109), §60 — hotel/public-building classification and room sanitation; licensing needs separate review', bma, ['floorPlan', 'hotelRooms', 'height']),
   'R5 planting': source('Bangkok plan 2013 §12 — permeable planting ≥50% of actual qualifying open area; §40 mapped strips', plan, ['plot', 'zoning', 'osrOpenArea', 'plantingArea']),
-  'Parking count': source('BMA ordinance 2001 §§83–85, including §84(3) — applicable use counts and rounding', bma, ['floorPlan', 'height', 'officeWorkArea', 'residentialUnits', 'largeUnits', 'parkingSpaces']),
+  'Parking count': source('BMA ordinance 2001 §§83–85, including §84(3) — applicable use counts and rounding', bma, ['floorPlan', 'height', 'officeWorkArea', 'residentialUnits', 'hotelRooms', 'largeUnits', 'parkingSpaces']),
   'Parking layout and access': study('dimensioned parking layout and separate BMA §90 access review', ['floorPlan', 'parkingSpaces', 'roadWidth', 'roadNetwork', 'plot']),
   'Parking layout': study('dimensioned stalls, aisles, ramps and turning; a count does not establish layout compliance', ['plot', 'floorPlan', 'parkingSpaces']),
   'Parking access': source('BMA ordinance 2001 §90 — road access for parking of 15 or more cars', bma, ['plot', 'floorPlan', 'parkingSpaces', 'roadWidth', 'roadNetwork']),
@@ -46,6 +48,7 @@ const sources: Record<string, RuleSource> = {
   'Openings and boundary clearances': source('BMA ordinance 2001 §§54–56 — storey/opening and surrounding clearances; applicable MR55 exceptions require review', bma, ['plot', 'floorPlan', 'height', 'otherClearance']),
   'Fire and building access': source('MR33 §§2–4 — qualifying site side, road continuity, building access and fire road (ASA consolidation)', mr33, ['plot', 'floorPlan', 'height', 'roadWidth', 'roadNetwork', 'otherClearance']),
   'Residential EIA trigger': source('ONEP 2023 EIA notification, Annex 4 items 30–31 — residential/hotel thresholds; use classification governs', 'https://www.onep.go.th/wp-content/uploads/2024/01/2567-01-05-p240-mnre-announcement.pdf', ['residentialUnits', 'usableArea']),
+  'Hotel EIA trigger': source('ONEP 2023 EIA notification, Annex 4 item 30 — hotel room or usable-area threshold', 'https://www.onep.go.th/wp-content/uploads/2024/01/2567-01-05-p240-mnre-announcement.pdf', ['hotelRooms', 'usableArea']),
   'Office EIA review': source('EIA notification 2025 amendment — Annex item 27 use/location conditions', 'https://ratchakitcha.soc.go.th/documents/77555.pdf', ['plot', 'zoning', 'floorPlan', 'height', 'officeOperatingArea', 'usableArea']),
 };
 

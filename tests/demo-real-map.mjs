@@ -1,3 +1,4 @@
+import { loadNarrowRoadFixture } from './narrow-road-fixture.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
@@ -11,13 +12,14 @@ try {
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);
-  await page.evaluate(async()=>{
+  const instrumentMap=()=>page.evaluate(async()=>{
     const entry=await(await fetch('/src/main.ts')).text();
     const url=entry.match(/from "([^\"]*maplibre-gl[^\"]*)"/)?.[1];
     const module=await import(url);const source=(module.default??module).GeoJSONSource;
     const original=source.prototype.setData;
     source.prototype.setData=function(data){if(this.id==='envelope')window.demoMap=this.map;return original.call(this,data)};
   });
+  await instrumentMap();
   const reveal=async selector=>{
     for(const detail of await page.locator(selector).locator('xpath=ancestor::details').all()) {
       if(!await detail.evaluate(el=>el.open))await detail.locator(':scope > summary').click();
@@ -54,6 +56,7 @@ try {
     const layers=window.demoMap.getStyle().layers.filter(layer=>layer.source==='openmaptiles'&&layer['source-layer']==='transportation').map(layer=>layer.id);
     return window.demoMap.queryRenderedFeatures({layers}).some(feature=>!['rail','transit','ferry','aerialway'].includes(feature.properties.class));
   },{},{timeout:45000});
+  await page.getByText('Sources & study limits', {exact: true}).click();
   await page.locator('#context-diagnostics > summary').click();
   const widerContext=await page.locator('#context-diagnostics').innerText();
   assert.match(widerContext,/OpenFreeMap \d+ buildings \/ [1-9]\d* roads/);
@@ -74,9 +77,10 @@ try {
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   for(const selector of ['.controls-panel','.results-panel'])await page.locator(`${selector} > summary`).click();
   await page.setViewportSize({width:1440,height:1000});
-  await reveal('#narrow-demo');
-  page.once('dialog',dialog=>dialog.accept());
-  await page.locator('#narrow-demo').click();
+  await loadNarrowRoadFixture(page);
+  await instrumentMap();
+  await reveal('#road-width-mode');
+  await page.locator('#road-width-mode').selectOption('manual');
   await reveal('#checks');
   await row('Office use eligibility').getByText('Fail',{exact:true}).waitFor();
   await page.locator('#road').evaluate(el=>{el.value='12';el.dispatchEvent(new Event('input',{bubbles:true}))});

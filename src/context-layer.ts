@@ -40,7 +40,7 @@ export function setLocalContextVisible(map: maplibregl.Map, visible: boolean): v
   }
 }
 
-export async function installLocalContext(map: maplibregl.Map): Promise<void> {
+export async function installLocalContext(map: maplibregl.Map, canInspect: () => boolean = () => true): Promise<void> {
   dataPromise ??= fetch(contextDataUrl).then(async response => {
     if (!response.ok) throw new Error(`Local context request failed (${response.status})`);
     const data = await response.json() as ContextData;
@@ -85,6 +85,7 @@ export async function installLocalContext(map: maplibregl.Map): Promise<void> {
   }
   if (!state.clickBound) {
     map.on('click', 'local-context-buildings', event => {
+      if (!canInspect()) return;
       const properties = event.features?.[0]?.properties;
       if (!properties) return;
       // setText escapes all dataset values, including names and provenance URLs.

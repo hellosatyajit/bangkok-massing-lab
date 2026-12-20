@@ -22,8 +22,7 @@ export function mountOfficialSitePanel(root:HTMLElement,getInput:()=>SiteInput,a
     if(key===renderKey)return;
     renderKey=key;
     root.replaceChildren();
-    const title=document.createElement('h3');title.textContent='Mapped site evidence';root.append(title);
-    paragraph(root,'Automatic frontage and ROW width follow mapped road access where unambiguous. Official GIS screening supports a study; it does not authenticate title boundaries, legal right of way or authority approval.');
+    const title=document.createElement('h3');title.textContent='Mapped site';root.append(title);
     if(loadStatus==='loading'){paragraph(root,'Loading official mapped evidence…','note official-status');return;}
     if(loadStatus==='failed'||!data){paragraph(root,`Official mapped evidence unavailable. ${error} OSM map context remains independent.`,'note official-status');return;}
     const screening=derive()!;
@@ -47,11 +46,11 @@ export function mountOfficialSitePanel(root:HTMLElement,getInput:()=>SiteInput,a
         if(data&&current?.road.status==='row'&&current.road.width===road.width)apply(current,data);
       };
       root.append(button);
-      paragraph(root,'Automatic width follows the selected frontage using mapped ROW evidence. Use this button to restore Automatic width. Public-road/network conditions and station eligibility remain separate assumptions.');
+      paragraph(root,'Road network and station eligibility require separate inputs.');
     }else if(road.status==='row'&&road.width!==null)paragraph(root,'Mapped width is outside the study input range of 3–24 m; it cannot be applied.');
-    paragraph(root,`Retrieved: ${data.retrievedAt||'No successful retrieval'}`);
     const details=document.createElement('details');details.className='help-details';const summary=document.createElement('summary');summary.textContent='Official layer sources';details.append(summary);
-    for(const source of data.sources){sourceLink(details,source.url,`${source.id} · ${source.featureCount===undefined?'feature count unavailable':`${source.featureCount} features`} ↗`);if(source.sha256)paragraph(details,`SHA-256: ${source.sha256}`);}
+    paragraph(details,`Retrieved: ${data.retrievedAt||'No successful retrieval'}`);
+    for(const source of data.sources){sourceLink(details,source.url,`${source.id} · ${source.featureCount===undefined?'feature count unavailable':`${source.featureCount} features`} ↗`);}
     root.append(details);
   }
   async function load(){
@@ -71,7 +70,7 @@ export function mountOfficialSitePanel(root:HTMLElement,getInput:()=>SiteInput,a
 const filtered=new WeakMap<maplibregl.Map,Set<string>>();
 const popupBound=new WeakSet<maplibregl.Map>();
 /** Independent layers; absent or unavailable official data never suppresses OSM. */
-export function installOfficialSiteContext(map:maplibregl.Map,data:OfficialSiteData|null,visible:boolean){
+export function installOfficialSiteContext(map:maplibregl.Map,data:OfficialSiteData|null,visible:boolean,canInspect:()=>boolean=()=>true){
   if(data?.status!=='ready'||!map.getSource('plot'))return;
   const before=map.getLayer('plot-fill')?'plot-fill':undefined;
   if(!map.getSource('official-coverage'))map.addSource('official-coverage',{type:'geojson',data:data.zones});
@@ -89,6 +88,7 @@ export function installOfficialSiteContext(map:maplibregl.Map,data:OfficialSiteD
     }
     if(!popupBound.has(map)){
       map.on('click','official-buildings-extrusion',event=>{
+        if(!canInspect())return;
         const properties=event.features?.[0]?.properties;if(!properties)return;
         new maplibregl.Popup({maxWidth:'300px',className:'official-building-popup'}).setLngLat(event.lngLat).setText([
           String(properties.BL_NAME||'BMA building footprint'),`Record: ${properties.OBJECTID ?? 'Unknown'}`,

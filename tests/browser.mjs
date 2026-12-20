@@ -1,3 +1,4 @@
+import { loadNarrowRoadFixture } from './narrow-road-fixture.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -6,7 +7,7 @@ let server;
 let browser;
 
 try {
-  server = await createServer({ server: { host: '127.0.0.1' } });
+  server = await createServer({ server: { host: '127.0.0.1', hmr: false } });
   await server.listen();
   const address = server.httpServer.address();
   assert(address && typeof address !== 'string');
@@ -47,6 +48,7 @@ try {
   }
   await page.getByRole('button', { name: 'Finish plot' }).click();
   // This suite exercises explicit scenario inputs; automatic resolution has its own suite.
+  if(await page.locator('#adjust-frontage').isVisible())await page.locator('#adjust-frontage').click();
   await page.locator('#frontage-mode').selectOption('manual');
   await page.locator('#road-width-mode').selectOption('manual');
 
@@ -103,6 +105,7 @@ try {
   await setRoadWidth(4);
   const initialEnvelope = await page.evaluate(() => window.envelopeCoordinates.at(-1));
   assert(initialEnvelope?.length, 'Envelope source should contain a polygon');
+  if(await page.locator('#adjust-frontage').isVisible())await page.locator('#adjust-frontage').click();
   await page.locator('#frontage').selectOption('1');
   const changedEnvelope = await page.evaluate(() => window.envelopeCoordinates.at(-1));
   assert.notDeepEqual(changedEnvelope, initialEnvelope, 'Frontage selection should change envelope source coordinates');
@@ -159,74 +162,6 @@ try {
   await setProgram('usableArea', '');
   await page.locator('#open-ground').uncheck();
 
-  const osrField = await page.locator('#evidence-field option').filter({ hasText: 'Measured qualifying OSR open area' }).getAttribute('value');
-  assert(osrField, 'The evidence editor must expose the measured OSR input');
-  await page.locator('#evidence-field').selectOption(osrField);
-  await page.locator('#evidence-kind').selectOption('professional-survey-design');
-  await page.locator('#evidence-save').click();
-  await page.locator('#evidence-feedback').getByText(/Enter an issuer or author/).waitFor();
-  assert.equal((await savedState()).evidence[osrField], undefined,
-    'Incomplete source metadata must not be saved');
-  const sourceMetadata = {
-    issuer: 'Browser regression surveyor', reference: 'PLAN-42', date: '2026-01-15',
-    url: 'https://example.com/survey/42', notes: 'Measured qualifying ground area from plan.',
-  };
-  for (const [field, value] of Object.entries(sourceMetadata)) {
-    await page.locator(`#evidence-${field}`).fill(value);
-  }
-  await page.locator('#evidence-save').click();
-  await page.locator('#evidence-status[data-state="source-recorded"]').waitFor();
-  const sourceRecord = (await savedState()).evidence[osrField];
-  for (const [field, value] of Object.entries(sourceMetadata)) assert.equal(sourceRecord[field], value);
-  assert(sourceRecord.binding, 'The source record must bind to the current input');
-  await page.reload();
-  await openEditors();
-  await page.locator('#evidence-field').selectOption(osrField);
-  await page.locator('#evidence-status[data-state="source-recorded"]').waitFor();
-  for (const [field, value] of Object.entries(sourceMetadata)) {
-    assert.equal(await page.locator(`#evidence-${field}`).inputValue(), value,
-      `${field} metadata must survive a reload`);
-  }
-  await setProgram('osrOpenArea', 1);
-  await page.locator('#evidence-status[data-state="stale"]').waitFor();
-  assert.deepEqual((await savedState()).evidence[osrField], sourceRecord,
-    'Changing a bound input must preserve the original record as stale');
-
-  await page.locator('#evidence-field').selectOption('site:roadWidth');
-  await page.locator('#evidence-kind').selectOption('user-assumed');
-  await page.locator('#evidence-save').click();
-  await page.locator('#evidence-status[data-state="assumed"]').waitFor();
-  for (const name of ['Legal site evidence', 'Roadside setbacks and height',
-    'Openings and boundary clearances', 'Fire and building access']) {
-    await check(name).getByText('Unknown', { exact: true }).waitFor();
-  }
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export study', exact: true }).click();
-  const download = await downloadPromise;
-  assert.match(download.suggestedFilename(), /^bangkok-massing-study-.*\.json$/);
-  const stream = await download.createReadStream();
-  assert(stream, 'Study export must create a readable JSON download');
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(chunk);
-  const report = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  assert.equal(report.concepts.length, 2, 'The export must contain both concepts');
-  assert.equal(report.studyMethod.document, 'research/pass-fail-evidence-spec.md');
-  assert.match(report.studyMethod.text, /What a result means/,
-    'The exported methodology must remain readable without resolving deployed asset URLs');
-  assert.deepEqual(report.evidence[osrField], sourceRecord);
-  assert.equal(report.evidence['site:roadWidth'].kind, 'user-assumed');
-  assert(report.sources.length > 0 && report.sources.every(source => source.label && source.url) &&
-    report.sources.every(source => /^https?:\/\//.test(source.url)),
-    'Exported studies must include absolute legal and study-method source references');
-  for (const concept of report.concepts) {
-    assert(concept.checks.length > 0 && concept.checks.every(check => check.source?.url));
-    assert.equal(concept.checks.find(check => check.name === 'Legal site evidence').state, 'conditional');
-  }
-  assert(report.limits.some(limit => /no legal approval/i.test(limit)));
-  assert(report.limits.some(limit => /tile heights.*unverified/i.test(limit)));
-  await page.locator('#evidence-remove').click();
-  await page.locator('#evidence-status[data-state="missing"]').waitFor();
-  assert.equal((await savedState()).evidence['site:roadWidth'], undefined);
   await setProgram('osrOpenArea', '');
   await setProgram('bmaOpenArea', '');
 
@@ -268,6 +203,7 @@ try {
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX + 30, startY + 20, { steps: 8 });
+  await page.mouse.up();
   await page.waitForFunction(({ plot, footprint }) => {
     const current = JSON.parse(localStorage.getItem('bangkok-massing-v1'));
     return JSON.stringify(current.plot) !== JSON.stringify(plot) &&
@@ -277,13 +213,13 @@ try {
 
   const invalid = await savedState();
   invalid.plot[1] = invalid.plot[0];
-  await page.evaluate(state => localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)), invalid);
+  await page.evaluate(state => { history.replaceState(null,'',location.pathname); localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)); }, invalid);
   await page.reload();
   await openEditors();
   await page.locator('#banner').getByText('Plot edges have zero length. Move or remove a corner.').waitFor();
 
   const single = { ...original, options: [original.options[0]], edited: {} };
-  await page.evaluate(state => localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)), single);
+  await page.evaluate(state => { history.replaceState(null,'',location.pathname); localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)); }, single);
   await page.reload();
   await openEditors();
   await page.getByRole('heading', { name: 'One concept' }).waitFor();
@@ -319,7 +255,7 @@ try {
       scenario: { ...state.scenario, frontageEdge: 0, roadWidth: 8, otherClearance: 1 },
       programsByUse: { residential: {}, office: {} } };
   }, original);
-  await page.evaluate(state => localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)), tight);
+  await page.evaluate(state => { history.replaceState(null,'',location.pathname); localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)); }, tight);
   await page.reload();
   await openEditors();
   await page.getByRole('button', { name: 'Regenerate' }).click();
@@ -337,7 +273,7 @@ try {
   const invalidConcept = await savedState();
   const corners = invalidConcept.options[0].footprint;
   invalidConcept.options[0].footprint = [corners[0], corners[2], corners[1], corners[3]];
-  await page.evaluate(state => localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)), invalidConcept);
+  await page.evaluate(state => { history.replaceState(null,'',location.pathname); localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)); }, invalidConcept);
   await page.reload();
   await openEditors();
   await check('Footprint geometry').getByText('Fail', { exact: true }).waitFor();
@@ -348,7 +284,7 @@ try {
 
   const legacy = { ...original, roadWidth: 12 };
   delete legacy.scenario;
-  await page.evaluate(state => localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)), legacy);
+  await page.evaluate(state => { history.replaceState(null,'',location.pathname); localStorage.setItem('bangkok-massing-v1', JSON.stringify(state)); }, legacy);
   await page.reload();
   await openEditors();
   assert.equal(await page.locator('#road').inputValue(), '12', 'Legacy road width should migrate');
@@ -366,8 +302,29 @@ try {
   assert.equal(primary.scenario.frontageEdge, 0);
   assert.equal(primary.scenario.roadWidth, 8);
   assert.equal(primary.use, 'residential');
+  assert.equal(primary.buildingType, 'condo');
   assert.equal(primary.options.length, 2);
-  assert.deepEqual(primary.evidence, {}, 'Replacing the study must not reuse source records');
+  await page.locator('#building-type').selectOption('apartment');
+  let typed = await savedState();
+  assert.equal(typed.use, 'residential');
+  assert.deepEqual(typed.options.map(option => option.floors), [3, 5]);
+  await page.locator('#building-type').selectOption('office');
+  typed = await savedState();
+  assert.equal(typed.use, 'office');
+  assert.deepEqual(typed.options.map(option => option.floors), [2, 4]);
+  await page.locator('#building-type').selectOption('hotel');
+  typed = await savedState();
+  assert.equal(typed.use, 'hotel');
+  assert.deepEqual(typed.options.map(option => option.floors), [3, 6]);
+  await openEditors();
+  await page.locator('[data-program="hotelRooms"]').fill('51');
+  await page.locator('[data-program="hotelRooms"]').dispatchEvent('change');
+  await check('Hotel use eligibility').waitFor();
+  assert.equal((await savedState()).options[0].program.hotelRooms, 51);
+  await page.locator('#building-type').selectOption('condo');
+  typed = await savedState();
+  assert.equal(typed.use, 'residential');
+  assert.deepEqual(typed.options.map(option => option.floors), [4, 6]);
   await openEditors();
   await page.waitForFunction(() => !window.studyMap.isMoving());
   const camera = () => page.evaluate(() => ({ center: window.studyMap.getCenter().toArray(), zoom: window.studyMap.getZoom(), pitch: window.studyMap.getPitch(), bearing: window.studyMap.getBearing() }));
@@ -383,20 +340,24 @@ try {
       `${passCount} pass · 0 fail ${unknownCount} unknown · ${scopeCount} outside scope`, 'Each concept card must match its own checklist counts');
     await check('Legal site evidence').getByText('Unknown', { exact: true }).waitFor();
     await check('Legal site evidence').locator('summary').click();
-    await check('Legal site evidence').locator('.evidence-counts').waitFor();
     assert.equal(await page.locator('.floor-ledger tbody tr').count(), primary.options[index].floors);
     const values = await page.locator('.floor-ledger tbody td').allTextContents();
     const total = Number((await page.locator('.floor-ledger tfoot td').innerText()).replaceAll(',', ''));
     assert(Math.abs(values.reduce((sum, value) => sum + Number(value.replaceAll(',', '')), 0) - total) <= primary.options[index].floors * 0.01,
       'Floor ledger total must agree with the displayed repeated plates within rounding');
   }
+  assert.equal(await page.locator('#summary [data-program="osrOpenArea"]').count(), 1);
+  assert.equal(await page.locator('#summary [data-program="bmaOpenArea"]').count(), 1);
+  assert.match(await page.locator('#summary').innerText(), /OSR open area[\s\S]*Provided\s+Unknown[\s\S]*BMA ground open area[\s\S]*Provided\s+Unknown/);
   const bCounts = await page.locator('#concepts .concept').nth(1).locator('.concept-counts').innerText();
+  await setProgram('osrOpenArea', 1);
   await setProgram('plantingArea', 0);
   await check('R5 planting').getByText('Fail', { exact: true }).waitFor();
   assert.match(await page.locator('#concepts .concept').first().locator('.concept-counts').innerText(), /[1-9]\d* fail/);
   assert.equal(await page.locator('#concepts .concept').nth(1).locator('.concept-counts').innerText(), bCounts,
     'Editing A must not change the pass/fail counts of B');
   await setProgram('plantingArea', primary.options[0].program.plantingArea);
+  await setProgram('osrOpenArea', '');
   await setProgram('residentialUnits', 7);
   await page.locator('#concepts .concept').nth(1).click();
   await openEditors();
@@ -429,16 +390,20 @@ try {
   await page.locator('#toggle-context').check();
   await page.locator('#context-status').getByText(/Official GIS buildings visible/).waitFor();
   assert.equal(await page.evaluate(() => window.studyMap.getLayoutProperty('official-buildings-extrusion', 'visibility')), 'visible');
-  const primaryDownloadPromise = page.waitForEvent('download');
-  await page.locator('#export').click();
-  const primaryDownload = await primaryDownloadPromise;
-  const primaryChunks = [];
-  for await (const chunk of await primaryDownload.createReadStream()) primaryChunks.push(chunk);
-  const primaryReport = JSON.parse(Buffer.concat(primaryChunks).toString('utf8'));
-  assert.equal(primaryReport.concepts.length, 2);
-  assert.equal(primaryReport.concepts[0].program.residentialUnits, 7);
-  assert.equal(primaryReport.concepts[1].program.residentialUnits, primary.options[1].program.residentialUnits);
-  assert.equal(primaryReport.context.heightEstimate.meters, 6);
+  assert.equal(await page.locator('#export').count(), 0);
+  const sharedUrl=page.url();
+  const expectedShared=await savedState();
+  const fresh=await browser.newContext();
+  const sharedPage=await fresh.newPage();
+  await sharedPage.route('https://tiles.openfreemap.org/styles/liberty*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({version:8,sources:{},layers:[]})}));
+  await sharedPage.goto(sharedUrl);
+  await sharedPage.waitForFunction(()=>document.querySelectorAll('#concepts .concept').length===2);
+  const restored=await sharedPage.evaluate(()=>JSON.parse(localStorage.getItem('bangkok-massing-v1')));
+  assert.deepEqual(restored.plot,expectedShared.plot);
+  assert.deepEqual(restored.options,expectedShared.options);
+  assert.deepEqual(restored.scenario,expectedShared.scenario);
+  assert.equal('evidence' in restored, false, 'Shared studies no longer persist evidence records');
+  await fresh.close();
   await page.locator('#concepts .concept').nth(1).click();
   await page.locator('#floor-height').fill('4');
   await page.locator('#floor-height').dispatchEvent('change');
@@ -446,19 +411,18 @@ try {
   await check('Supported height').getByText('Outside scope', { exact: true }).waitFor();
   assert.equal(await page.locator('#concepts .concept').nth(1).locator('.concept-status').innerText(), 'Outside supported scope',
     'A design beyond the evaluated height scope must not claim that it fits');
-  assert.match(primaryReport.context.license, /odbl/);
-  assert.equal(primaryReport.plotProvenance.geometryStatus, 'Original illustrative user-drawn gap');
   await page.locator('#concepts .concept').first().click();
   const primarySaved = await savedState();
   await page.reload();
   await openEditors();
   assert.deepEqual(await savedState(), primarySaved, 'Primary study edits must survive reload');
   assert.equal(await page.locator('[data-program="residentialUnits"]').inputValue(), '7');
+  await loadNarrowRoadFixture(page);
+  await openEditors();
   await instrumentMap();
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('#narrow-demo').click();
   assert.equal((await savedState()).frontageMode, 'auto');
   assert.equal((await savedState()).roadWidthMode, 'auto');
+  if(await page.locator('#adjust-frontage').isVisible())await page.locator('#adjust-frontage').click();
   await page.locator('#frontage').selectOption('6');
   await setRoadWidth(5);
   const demoState = await savedState();
@@ -467,8 +431,8 @@ try {
   assert.equal(demoState.scenario.roadWidth, 5);
   assert.equal(demoState.use, 'office');
   assert.equal(demoState.options.length, 2);
-  assert.deepEqual(demoState.evidence, {}, 'Replacing the study must not reuse source records');
   assert.equal(await page.locator('#zone').inputValue(), 'R5');
+  await page.getByText('Plot & zoning basis', {exact: true}).click();
   assert.match(await page.locator('#plot-provenance').innerText(), /Representative plot, not a verified cadastral boundary/);
   await check('Office use eligibility').getByText('Fail', { exact: true }).waitFor();
   const demoEnvelope = await page.evaluate(() => window.envelopeCoordinates.at(-1));
@@ -478,15 +442,6 @@ try {
   await check('Legal site evidence').getByText('Unknown', { exact: true }).waitFor();
   await page.locator('#road-network').selectOption('unknown');
   await check('Office use eligibility').getByText('Unknown', { exact: true }).waitFor();
-  const demoDownloadPromise = page.waitForEvent('download');
-  await page.locator('#export').click();
-  const demoDownload = await demoDownloadPromise;
-  const demoChunks = [];
-  for await (const chunk of await demoDownload.createReadStream()) demoChunks.push(chunk);
-  const demoReport = JSON.parse(Buffer.concat(demoChunks).toString('utf8'));
-  assert.equal(demoReport.zone, 'R5');
-  assert.equal(demoReport.plotProvenance.geometryStatus, 'Original representative trace');
-  assert.match(demoReport.plotProvenance.method, /No claim that this matches listing 1406767/);
   await page.reload();
   await openEditors();
   assert.equal((await savedState()).plot.length, 7);

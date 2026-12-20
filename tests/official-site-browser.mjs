@@ -34,7 +34,8 @@ try{
   let fixture=ready();
   await page.route('**/data/official-site.json',route=>route.fulfill({json:fixture}));
   await page.addInitScript(plot=>localStorage.setItem('bangkok-massing-v1',JSON.stringify({plot,frontageMode:'manual',roadWidthMode:'manual',scenario:{frontageEdge:0,roadWidth:8}})),plot);
-  await page.reload();
+  // Start each fixture without the previous study URL overriding its seeded state.
+  await page.goto(url);
   await page.locator('#apply-official-road').waitFor();
   assert.equal(await panel.locator('img').count(),0,'Source strings must render as text');
   assert.equal(await page.locator('#road').inputValue(),'8','A suggestion must not apply itself');
@@ -43,18 +44,8 @@ try{
   let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('bangkok-massing-v1')));
   assert.equal(saved.scenario.roadWidth,10.37);assert.equal(saved.roadWidthMode,'auto','Applying mapped ROW restores automatic width');
   assert.equal(saved.scenario.roadNetwork,'unknown');assert.equal(saved.scenario.station,'unknown');
-  const downloadPromise=page.waitForEvent('download');await page.locator('#export').click();
-  const download=await downloadPromise;const stream=await download.createReadStream();let json='';for await(const chunk of stream)json+=chunk;const report=JSON.parse(json);
-  assert.equal(report.evidence['site:roadWidth'].kind,'official-GIS-screening');
-  assert.equal(report.evidence['site:roadWidth'].url,source);assert.equal(report.evidence['site:roadWidth'].date,'2026-12-19');
-  assert.equal(report.officialSite.screening.road.width,10.37);assert.equal(report.officialSite.screening.zone.status,'inside');assert.equal(report.officialSite.sources[0].url,source);
-  assert(report.sources.some(item=>item.url===source));
-
-  // User-authored records are retained as stale when their binding changes.
-  await page.locator('.inspector-disclosure').filter({hasText:'Evidence records'}).locator(':scope > summary').click();
-  await page.locator('#evidence-field').selectOption('site:roadWidth');
-  await page.locator('#evidence-kind').selectOption('user-assumed');
-  await page.locator('#evidence-save').click();
+  assert.equal(await page.locator('#export').count(),0);
+  assert(new URL(page.url()).searchParams.has('study'));
 
   // Capture the actual app map through its existing GeoJSON updates.
   await page.evaluate(async()=>{
@@ -66,11 +57,11 @@ try{
   });
   await page.locator('#apply-official-road').evaluate(button=>{window.staleOfficialApply=button;});
   await page.locator('#road').evaluate(slider=>{slider.value='8';slider.dispatchEvent(new Event('input',{bubbles:true}));});
+  if(await page.locator('#adjust-frontage').isVisible())await page.locator('#adjust-frontage').click();
   await page.locator('#frontage').selectOption('1');
   await page.evaluate(()=>window.staleOfficialApply.click());
   assert.equal(await page.locator('#road').inputValue(),'8','Detached stale apply actions must not change the scenario');
   assert.equal(await page.locator('#apply-official-road').count(),0,'Frontage edits must replace the previous suggestion');
-  saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('bangkok-massing-v1')));assert.notEqual(JSON.parse(saved.evidence['site:roadWidth'].binding).frontage,saved.scenario.frontageEdge,'Existing evidence must become stale after frontage edits');
   await page.waitForFunction(()=>window.officialTestMap?.getLayer('official-buildings-extrusion')&&window.officialTestMap?.getLayer('local-context-buildings'));
   assert(await page.evaluate(()=>JSON.stringify(window.officialTestMap.getFilter('local-context-buildings')).includes('within')),'OSM duplicate suppression must be bounded');
   const layerOrder=await page.evaluate(()=>window.officialTestMap.getStyle().layers.map(layer=>layer.id));
@@ -82,19 +73,19 @@ try{
   assert.equal(await page.evaluate(()=>window.officialTestMap.getLayoutProperty('official-buildings-extrusion','visibility')),'visible');
 
   fixture.roads.features[0].properties={sourceLayer:source,SURFACE_WIDTH:10.37,ROAD_NAME:'surface'};
-  await page.reload();await page.getByText('Mapped surface width: 10.37 m',{exact:false}).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
+  await page.goto(url);await page.getByText('Mapped surface width: 10.37 m',{exact:false}).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   fixture=ready();fixture.roads.features.push({...structuredClone(fixture.roads.features[0]),properties:{sourceLayer:source,ROAD_WIDTH:11,ROAD_NAME:'Other equally near road'}});
   fixture.sources[0].featureCount=4;
-  await page.reload();await page.getByText(/Multiple roads (?:or conflicting width records )?are similarly close/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
+  await page.goto(url);await page.getByText(/Multiple roads (?:or conflicting width records )?are similarly close/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   fixture=ready();fixture.roads.features[0].properties.ROAD_WIDTH=24.1;
-  await page.reload();await page.getByText(/outside the study input range/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
+  await page.goto(url);await page.getByText(/outside the study input range/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   fixture=ready();fixture.zones.features=[poly([[100.629,13.739],[100.6302,13.739],[100.6302,13.742],[100.629,13.742]],{LUP_ZONE:'R5'})];
-  await page.reload();await page.getByText(/R5 results hypothetical/).waitFor();
+  await page.goto(url);await page.getByText(/R5 results hypothetical/).waitFor();
   fixture.zones.features=[poly([[100.631,13.739],[100.632,13.739],[100.632,13.742],[100.631,13.742]],{LUP_ZONE:'R5'})];
-  await page.reload();await page.getByText(/R5 results hypothetical/).waitFor();await page.getByText(/Outside recorded R5 zoning/).waitFor();
+  await page.goto(url);await page.getByText(/R5 results hypothetical/).waitFor();await page.getByText(/Outside recorded R5 zoning/).waitFor();
   fixture={schemaVersion:1,status:'unavailable',message:'Synthetic unavailable fixture: official access denied (403).',retrievedAt:null,bounds:[100.62,13.73,100.65,13.76],sources:[],zones:fc([]),roads:fc([]),buildings:fc([])};
-  await page.reload();await page.getByText(/Official mapped evidence unavailable/).waitFor();assert.match(await panel.innerText(),/403/);assert.equal(await page.locator('#apply-official-road').count(),0);
-  fixture={bad:true};await page.reload();await page.getByText(/official bundle could not be validated/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
+  await page.goto(url);await page.getByText(/Official mapped evidence unavailable/).waitFor();assert.match(await panel.innerText(),/403/);assert.equal(await page.locator('#apply-official-road').count(),0);
+  fixture={bad:true};await page.goto(url);await page.getByText(/official bundle could not be validated/).waitFor();assert.equal(await page.locator('#apply-official-road').count(),0);
   assert.deepEqual(errors,[]);
-  console.log(`Official site browser regression passed: ${process.argv.includes('--fixtures-only')?'isolated fixtures':'bundle baseline and isolated fixtures'}; exact ROW evidence/export, source escaping, fresh frontage, map/context layers, surface/ambiguous/range guards, zone warnings, unavailable/malformed data.`);
+  console.log(`Official site browser regression passed: ${process.argv.includes('--fixtures-only')?'isolated fixtures':'bundle baseline and isolated fixtures'}; exact ROW/URL, source escaping, fresh frontage, map/context layers, surface/ambiguous/range guards, zone warnings, unavailable/malformed data.`);
 }finally{await browser?.close();await server?.close();}

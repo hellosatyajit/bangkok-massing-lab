@@ -66,6 +66,24 @@ describe('declared scenario',()=>{
     expect(office(300.01,{...scenario,roadNetwork:'yes',station:'no'})).toBe('fail');
     expect(office(1000.01,{...wideRoad,roadNetwork:'yes',station:'yes'})).toBe('fail');
   });
+  it('screens R5 hotel room thresholds and EIA independently',()=>{
+    const plot=square(50);
+    const assumptions:Scenario={...scenario,roadWidth:8,roadNetwork:'no',station:'no',openGround:true};
+    const option=generate(plot,assumptions,'hotel','hotel')[0];
+    const hotel=(rooms:number,conditions:Scenario,usableArea=1000)=>{
+      option.program={...emptyProgram(),hotelRooms:rooms,usableArea};
+      return evaluateScenario(plot,option,'hotel',conditions);
+    };
+    const eligibility=(checks:ReturnType<typeof hotel>)=>checks.find(check=>check.name==='Hotel use eligibility')?.state;
+    expect(eligibility(hotel(50,assumptions))).toBe('pass');
+    expect(eligibility(hotel(51,assumptions))).toBe('fail');
+    expect(eligibility(hotel(51,{...assumptions,roadWidth:16,roadNetwork:'yes'}))).toBe('pass');
+    expect(eligibility(hotel(80,{...assumptions,roadWidth:16,roadNetwork:'yes'}))).toBe('pass');
+    expect(eligibility(hotel(81,{...assumptions,roadWidth:16,roadNetwork:'yes'}))).toBe('fail');
+    expect(eligibility(hotel(81,{...assumptions,station:'yes'}))).toBe('pass');
+    expect(hotel(80,assumptions).find(check=>check.name==='Hotel EIA trigger')?.value).toBe('EIA required');
+    expect(hotel(50,assumptions,4000).find(check=>check.name==='Hotel EIA trigger')?.value).toBe('EIA required');
+  });
 
   it('triggers residential EIA at 80 units even when usable area is blank',()=>{
     const plot=square(40);

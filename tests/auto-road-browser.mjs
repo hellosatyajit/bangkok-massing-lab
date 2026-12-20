@@ -15,7 +15,7 @@ const ready=()=>({schemaVersion:1,status:'ready',retrievedAt:'2026-12-19T00:00:0
 ]),buildings:fc([])});
 let fixture=ready(), responseGate=null, server,browser;
 try{
-  server=await createServer({server:{host:'127.0.0.1',port:0}});await server.listen();
+  server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false}});await server.listen();
   browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:1600,height:1050}});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -36,23 +36,18 @@ try{
     await page.waitForFunction(()=>window.autoRoadMap?.getSource('frontage'));
   };
   const reload=async(state,wait=true)=>{
-    if(state)await page.evaluate(({key,state})=>localStorage.setItem(key,JSON.stringify(state)),{key:storageKey,state});
+    if(state)await page.evaluate(({key,state})=>{history.replaceState(null,'',location.pathname);localStorage.setItem(key,JSON.stringify(state));},{key:storageKey,state});
     await page.reload();await instrument();if(wait)await loaded();
   };
   const sources=()=>page.evaluate(async()=>Object.fromEntries(await Promise.all(['plot','frontage','envelope','envelope-slices','massing','road-guides'].map(async id=>[id,await window.autoRoadMap.getSource(id).getData()]))));
   const waitRoad=async(edge,width)=>{
-    await page.waitForFunction(({edge,width,key})=>{const state=JSON.parse(localStorage.getItem(key));return state.scenario.frontageEdge===edge&&state.scenario.roadWidth===width&&!document.querySelector('#export').disabled;},{edge,width,key:storageKey});
+    await page.waitForFunction(({edge,width,key})=>{const state=JSON.parse(localStorage.getItem(key));return state.scenario.frontageEdge===edge&&state.scenario.roadWidth===width&&!document.querySelector('#use').disabled;},{edge,width,key:storageKey});
     assert.equal(await page.locator('#frontage').inputValue(),String(edge));
     assert.equal(await page.locator('#road').inputValue(),String(width));
     assert(await page.locator('#use').isEnabled(),'Building use becomes editable after road access resolves');
     const state=await saved(),front=(await sources()).frontage.features[0]?.geometry.coordinates;
     assert.deepEqual(front,[state.plot[edge],state.plot[(edge+1)%state.plot.length]],'Actual frontage source must follow the selected edge coordinates');
     assert.equal(state.scenario.roadNetwork,'unknown');assert.equal(state.scenario.station,'unknown');
-  };
-  const exportStudy=async()=>{
-    const pending=page.waitForEvent('download');await page.locator('#export').click();
-    const chunks=[];for await(const chunk of await(await pending).createReadStream())chunks.push(chunk);
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   };
   const setWidth=width=>page.locator('#road').evaluate((input,width)=>{input.value=String(width);input.dispatchEvent(new Event('input',{bubbles:true}));},width);
   const camera=async()=>{
@@ -71,7 +66,7 @@ try{
   };
   const movePlot=async target=>{await camera();for(const i of [1,2,0,3])await dragCorner(i,target[i]);};
   const needsInputs=async(frontageUnknown=true)=>{
-    await page.locator('#choose-road-inputs').waitFor();assert(await page.locator('#export').isDisabled());
+    await page.locator('#choose-road-inputs').waitFor();assert(await page.locator('#use').isDisabled());
     assert(await page.locator('#use').isDisabled(),'Retain the current building use and its programs while road inputs are unresolved');
     assert.equal(await page.locator('#concepts .concept').count(),0);assert.equal(await page.locator('#checks .check').count(),0);
     assert.equal(await page.locator('.footprint-vertex').count(),0);assert.equal(await page.locator('.vertex:not(.footprint-vertex)').count(),4);
@@ -85,22 +80,20 @@ try{
   await reload({plot:plotA,frontageMode:'auto',roadWidthMode:'auto',scenario:{frontageEdge:3,roadWidth:23}});
   await waitRoad(0,10.37);
   assert.match(await page.locator('#frontage-basis').innerText(),/Mapped frontage/);assert.match(await page.locator('#road-basis').innerText(),/Mapped ROW/);
-  let report=await exportStudy();const record=report.evidence['site:roadWidth'];
-  assert.equal(record.kind,'official-GIS-screening');assert.equal(record.url,source);assert.equal(record.date,'2026-12-19');
-  assert.deepEqual(JSON.parse(record.binding),{plot:report.plot,frontage:0,value:10.37});
-  assert.equal(report.frontageMode,'auto');assert.equal(report.roadWidthMode,'auto');assert.equal(report.roadAccess.roadWidth,10.37);
-  assert.equal((await saved()).evidence['site:roadWidth'],undefined,'Derived GIS records must not overwrite persisted user evidence');
+  assert(!await page.locator('#frontage-mode').isVisible(), 'Mapped frontage should hide source selection');
+  assert(!await page.locator('#frontage').isVisible(), 'Mapped frontage should hide the manual edge selector');
+  assert(await page.locator('#adjust-frontage').isVisible());
+  assert.equal((await saved()).frontageMode,'auto');assert.equal((await saved()).roadWidthMode,'auto');
   const initialFront=(await sources()).frontage;
   await movePlot(plotB);await waitRoad(1,14.63);
   assert.notDeepEqual((await sources()).frontage,initialFront,'Dragging all corners to another road must change frontage geometry');
-  report=await exportStudy();assert.match(report.evidence['site:roadWidth'].reference,/East Road/);
-  assert.equal(JSON.parse(report.evidence['site:roadWidth'].binding).frontage,1);
 
   // Width can be pinned while frontage continues to follow geometry.
   await setWidth(9.5);assert.equal((await saved()).frontageMode,'auto');assert.equal((await saved()).roadWidthMode,'manual');
   await movePlot(plotA);await waitRoad(0,9.5);assert.match(await page.locator('#road-basis').innerText(),/Manual width/);
   await page.locator('#road-width-mode').selectOption('auto');await waitRoad(0,10.37);
   // Frontage can be pinned independently, even when its automatic ROW disappears.
+  await page.locator('#adjust-frontage').click();
   await page.locator('#frontage').selectOption('0');assert.equal((await saved()).frontageMode,'manual');assert.equal((await saved()).roadWidthMode,'auto');
   await movePlot(plotB);await needsInputs(false);
   assert.equal((await saved()).scenario.frontageEdge,0);assert.equal((await saved()).frontageMode,'manual');
@@ -112,16 +105,14 @@ try{
   await movePlot(plotB.map(([x,y])=>[x,y+0.0008]));await needsInputs();
   assert.equal((await saved()).frontageMode,'auto');assert.equal((await saved()).roadWidthMode,'auto');
 
-  // Reload recomputes mapped values, preserves edited designs and user records.
+  assert(await page.locator('#frontage-mode').isVisible(), 'Unresolved frontage must expose the fallback');
+  assert(await page.locator('#frontage').isVisible());
+
+  // Reload recomputes mapped values, preserves edited designs.
   const retained=structuredClone(resolved);retained.scenario.frontageEdge=3;retained.scenario.roadWidth=23;
   retained.edited={[retained.options[0].name]:true};retained.options[0].program.residentialUnits=12;
-  retained.evidence={'site:roadWidth':{...record,kind:'user-assumed',notes:'User record retained independently'}};
   fixture=ready();fixture.roads.features[1].properties.ROAD_WIDTH=18.25;
   await reload(retained);await waitRoad(1,18.25);
-  assert.deepEqual((await saved()).options[0],retained.options[0]);assert.deepEqual((await saved()).evidence,retained.evidence);
-  report=await exportStudy();assert.equal(report.generatedRoadEvidence['site:roadWidth'].kind,'official-GIS-screening');
-  assert.equal(JSON.parse(report.generatedRoadEvidence['site:roadWidth'].binding).value,18.25);
-  assert.deepEqual(report.userEvidence,retained.evidence);
 
   for(const testCase of ['missing','conflict','surface','outside','unavailable']){
     fixture=ready();let unknownFront=true;
@@ -132,7 +123,6 @@ try{
     if(testCase==='unavailable')fixture={...fixture,status:'unavailable',message:'Synthetic unavailable road evidence',sources:[],roads:fc([]),zones:fc([])};
     await reload(retained);await needsInputs(unknownFront);
     assert.deepEqual((await saved()).options,retained.options,`${testCase} must preserve retained designs`);
-    assert.deepEqual((await saved()).evidence,retained.evidence,`${testCase} must preserve user records`);
   }
 
   // Late data arrival must generate untouched concepts without a second user edit.
@@ -147,9 +137,10 @@ try{
     await waitRoad(2,7.5);assert.equal((await saved()).frontageMode,'manual');assert.equal((await saved()).roadWidthMode,'manual');
   }
   await page.locator('#clear').click();assert.equal((await saved()).frontageMode,'auto');assert.equal((await saved()).roadWidthMode,'auto');
-  assert.equal((await saved()).plot.length,0);assert(await page.locator('#export').isDisabled());
+  assert.equal((await saved()).plot.length,0);assert.equal((await saved()).options.length,0);
+  if(await page.locator('#adjust-frontage').isVisible())await page.locator('#adjust-frontage').click();
   await page.locator('#frontage-mode').selectOption('manual');await page.locator('#road-width-mode').selectOption('manual');
   await page.locator('#draw').click();assert.equal((await saved()).frontageMode,'auto');assert.equal((await saved()).roadWidthMode,'auto');
   assert.deepEqual(errors,[]);
-  console.log('Automatic road browser regression passed: real corner drags, independent pins, exact mapped evidence, unresolved-source clearing, delayed data generation, reload and mode migration.');
+  console.log('Automatic road browser regression passed: real corner drags, independent pins, exact mapped ROW, unresolved-source clearing, delayed data generation, reload and mode migration.');
 }finally{await browser?.close();await server?.close();}
